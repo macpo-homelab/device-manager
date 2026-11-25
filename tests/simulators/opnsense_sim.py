@@ -152,6 +152,8 @@ class OPNsenseSim:
                     return {"result": "failed", "validations": errors}
                 self.reservations[uid] = {k: str(v) for k, v in data.items()}
                 return {"result": "saved"}
+            case ["kea", "dhcpv4", "del_reservation", uid]:
+                return {"result": "deleted" if self.reservations.pop(uid, None) else "failed"}
             case ["kea", "service", "reconfigure"]:
                 self.reconfigures += 1
                 self.applied = {r["hw_address"].lower(): r["ip_address"] for r in self.reservations.values()}

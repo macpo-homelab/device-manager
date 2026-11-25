@@ -122,6 +122,9 @@
       {% with compact = True %}{% include "_actions.html" %}{% endwith %}
     </section>
 
+    {% if device.mac %}
+    <p class="replace-link"><a href="replace?mac={{ device.mac | urlencode }}">In Home Assistant durch ein anderes Gerät ersetzen …</a></p>
+    {% endif %}
     <div class="remove">
       <button class="danger-link" hx-post="devices/{{ device.key }}/delete"
               hx-confirm="Gerät aus dem Inventar entfernen? Am Gerät und in OPNsense ändert sich nichts.">Aus Inventar entfernen</button>

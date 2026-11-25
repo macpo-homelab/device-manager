@@ -192,6 +192,12 @@ class OPNsenseClient:
         }
         self._check_saved(await self._call("POST", f"kea/dhcpv4/set_reservation/{uuid}", body), "Reservierung ändern")
 
+    async def kea_del_reservation(self, uuid: str) -> None:
+        """Reservierung löschen (Muster wie trust/cert/del; an echter OPNsense noch zu verifizieren)."""
+        data = await self._call("POST", f"kea/dhcpv4/del_reservation/{uuid}", {})
+        if data.get("result") != "deleted":
+            raise OPNsenseError(f"Reservierung {uuid} konnte nicht gelöscht werden: {data}")
+
     async def kea_reconfigure(self) -> None:
         data = await self._call("POST", "kea/service/reconfigure", {})
         if str(data.get("status", "")).lower() not in ("ok", "done"):

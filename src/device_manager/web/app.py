@@ -22,10 +22,11 @@ from pydantic import ValidationError
 
 from ..config import EDITABLE_GROUPS, Settings
 from ..context import Context
+from ..ha.client import HomeAssistantError
 from ..jobs import Job, JobManager, Progress, Retry
 from ..opnsense.client import OPNsenseError
 from ..services import adopt as adopt_svc
-from ..services import certificate, defaults, firmware, identity, inventory, provision, reservation, zigbee
+from ..services import certificate, defaults, firmware, identity, inventory, provision, replace, reservation, zigbee
 from ..services.common import ServiceError
 from ..shelly.client import ShellyError
 from ..steps import describe_error
@@ -36,7 +37,7 @@ from . import view
 
 log = logging.getLogger(__name__)
 HERE = Path(__file__).parent
-USER_ERRORS = (ServiceError, ShellyError, OPNsenseError, Z2MError, ValueError)
+USER_ERRORS = (ServiceError, ShellyError, OPNsenseError, Z2MError, HomeAssistantError, ValueError)
 
 
 def log_user_error(request: Request, exc: BaseException) -> str:
@@ -328,6 +329,54 @@ def create_app(settings: Settings, context: Context | None = None) -> FastAPI:
             "_message.html",
             message="Zurückgesetzt" if reset else "Einstellungen gespeichert",
             reload=True,
+        )
+
+    @app.get("/replace", response_class=HTMLResponse)
+    async def replace_page(request: Request, mac: str = "") -> HTMLResponse:
+        """F15: Gerät in Home Assistant austauschen – Auswahl der Geräte."""
+        ctx = ctx_of(request)
+        devices: list[Any] = []
+        error = None
+        if not ctx.ha_configured:
+            error = "Home Assistant ist nicht verbunden – lokal ha_url und ha_token in der .env setzen."
+        else:
+            try:
+                devices = await replace.list_devices(ctx)
+            except USER_ERRORS as exc:
+                error = log_user_error(request, exc)
+        preselect = next((d.id for d in devices if mac and d.mac() == mac.lower()), "")
+        return render(request, "replace.html", active="replace", devices=devices, error=error, preselect=preselect)
+
+    def _overrides(form: Any) -> dict[str, str]:
+        return {str(k).removeprefix("map:"): str(v) for k, v in form.multi_items() if str(k).startswith("map:")}
+
+    @app.post("/replace/preview", response_class=HTMLResponse)
+    async def replace_preview(request: Request) -> HTMLResponse:
+        ctx = ctx_of(request)
+        form = await request.form()
+        old, new = str(form.get("old", "")), str(form.get("new", ""))
+        if not old or not new:
+            return render(request, "_message.html", error="Bitte altes und neues Gerät auswählen")
+        # Zuordnungsfelder kommen nur aus der Tabelle der Vorschau (Änderung einer Zeile); „Vorschau“ ordnet neu zu
+        overrides = _overrides(form) or None
+        try:
+            plan = await replace.plan_replacement(ctx, old, new, overrides)
+        except USER_ERRORS as exc:
+            return render(request, "_message.html", error=log_user_error(request, exc))
+        return render(request, "_replace_preview.html", plan=plan, supervisor=bool(ctx.supervisor_token))
+
+    @app.post("/replace/run", response_class=HTMLResponse)
+    async def replace_run(request: Request) -> HTMLResponse:
+        ctx = ctx_of(request)
+        form = await request.form()
+        old, new = str(form.get("old", "")), str(form.get("new", ""))
+        overrides = _overrides(form)
+        move_ip, backup = form.get("move_ip") == "true", form.get("backup") == "true"
+        return start_job(
+            request,
+            "Gerät austauschen",
+            None,
+            lambda p: replace.replace_device(ctx, old, new, overrides, move_ip=move_ip, backup=backup, progress=p),
         )
 
     @app.get("/log", response_class=HTMLResponse)

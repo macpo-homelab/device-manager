@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "device-manager"
-version = "0.6.6"
+version = "0.7.0"
 description = "Verwaltung von Shelly-Geräten mit OPNsense- und Zigbee2MQTT-Integration"
 readme = "README.md"
 license = "MIT"
@@ -20,6 +20,7 @@ dependencies = [
     "paho-mqtt>=2.1",
     "zeroconf>=0.132",
     "cryptography>=43",
+    "websockets>=13",
 ]
 
 [project.urls]

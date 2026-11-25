@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Gerät austauschen – Device Manager{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Gerät austauschen</h1></div>
+<p class="hint">Ersetzt in Home Assistant ein Gerät durch ein anderes – auch eines anderen Herstellers. Die Entitäten des
+  neuen Geräts übernehmen die entity_ids des alten, damit Statistiken, Energie-Dashboard und Automationen weiterlaufen.
+  Automationen und Skripte mit Geräte-Triggern oder -Aktionen werden auf das neue Gerät umgestellt.
+  Den Austausch direkt nach dem Einbinden des neuen Geräts machen: Werte, die das neue Gerät vorher gesammelt hat,
+  gehen nicht in die Statistik ein.</p>
+
+{% if error %}
+<p class="error">{{ error }}</p>
+{% else %}
+<form id="replace-form" class="panel" hx-post="replace/preview" hx-target="#preview" hx-disabled-elt="find button">
+  <div class="fields">
+    {% for field, label in (("old", "Altes Gerät"), ("new", "Neues Gerät")) %}
+    <label class="field">{{ label }}
+      <select name="{{ field }}" required>
+        <option value="">– auswählen –</option>
+        {% for manufacturer, items in devices | groupby("manufacturer") %}
+        <optgroup label="{{ manufacturer or 'Ohne Hersteller' }}">
+          {% for d in items %}
+          <option value="{{ d.id }}"{% if field == "old" and d.id == preselect %} selected{% endif %}>{{ d.label }}{% if d.model %} ({{ d.model }}){% endif %}</option>
+          {% endfor %}
+        </optgroup>
+        {% endfor %}
+      </select>
+    </label>
+    {% endfor %}
+    <button type="submit" class="primary">Vorschau</button>
+  </div>
+  <p class="hint">Shellys müssen im Inventar sein. Ist das neue Gerät noch nicht in Home Assistant, zuerst dort einbinden
+    (Shelly: nach dem Übernehmen erkennt Home Assistant es automatisch).</p>
+</form>
+<div id="preview"></div>
+<div id="msg" class="msg" aria-live="polite"></div>
+{% endif %}
+{% endblock %}

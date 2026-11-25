@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -11,6 +12,7 @@ from typing import Any
 import httpx
 
 from .config import EDITABLE_FIELDS, Settings, merge_settings
+from .ha.client import HomeAssistantClient, WsConnect, default_ws_connect
 from .opnsense.client import OPNsenseClient
 from .shelly.client import ShellyClient, derive_password
 from .store import Device, Store
@@ -36,6 +38,10 @@ class Context:
     tls_verifier: TlsVerifier = verify_https
     cert_fetcher: CertFetcher = fetch_server_cert  # Zertifikat gefundener Geräte (nur lesen)
     resolver: Resolver = reverse_dns  # DNS-Name gefundener Geräte (PTR)
+    # Home Assistant: Tests setzen WebSocket- und HTTP-Transport des Simulators ein
+    ha_ws_connect: WsConnect = default_ws_connect
+    ha_transport: httpx.AsyncBaseTransport | None = None
+    supervisor_token: str | None = field(default_factory=lambda: os.environ.get("SUPERVISOR_TOKEN"))
     sleep: Sleeper = field(default=asyncio.sleep)
     # Einstellungen aus .env/HA-Optionen ohne die Werte der Seite „Einstellungen“
     base_settings: Settings = field(init=False)
@@ -111,6 +117,18 @@ class Context:
             verify=verify,
             http_factory=self._factory(self.opnsense_transport),
         )
+
+    def ha(self) -> HomeAssistantClient:
+        """Home Assistant: in der HA-App über den Supervisor, lokal über ha_url/ha_token."""
+        kwargs: dict[str, Any] = {"ws_connect": self.ha_ws_connect, "http_factory": self._factory(self.ha_transport)}
+        if self.supervisor_token:
+            return HomeAssistantClient.via_supervisor(self.supervisor_token, **kwargs)
+        s = self.settings
+        return HomeAssistantClient.from_url(s.ha_url, s.ha_token.get_secret_value(), **kwargs)
+
+    @property
+    def ha_configured(self) -> bool:
+        return bool(self.supervisor_token or (self.settings.ha_url and self.settings.ha_token.get_secret_value()))
 
     def z2m(self) -> Zigbee2Mqtt:
         if self.mqtt_bus is None:

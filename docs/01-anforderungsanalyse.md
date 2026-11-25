@@ -28,6 +28,7 @@ Es läuft während der Entwicklung eigenständig lokal und später als App (Add-
 | F12 | Gerätestatus | „Status abfragen“ (alle Geräte bzw. ein Gerät) prüft Erreichbarkeit, liest die Geräteinfo und die verfügbaren Firmware-Versionen (stable/beta) und speichert sie mit Zeitpunkt im Inventar. Nicht erreichbare Geräte werden als offline gespeichert, eine andere MAC unter der IP wird erkannt. Die Geräteliste zeigt den Zustand als LED (grün ok, bernstein Update verfügbar bzw. Zertifikat fehlt oder läuft in < 30 Tagen ab, rot nicht erreichbar bzw. Zertifikat abgelaufen, grau nicht abgefragt). Der Steckbrief zeigt die DHCP-Client-ID aus der Kea-Lease, falls vorhanden; das Geräte-Passwort lässt sich per Symbol ein-/ausblenden und kopieren. |
 | F13 | Geräte-Passwort setzen und nachfragen | In den Gerätedetails stellt „Passwort setzen“ ein WLAN-Gerät auf sein gerätespezifisches Passwort um (Identität vorher geprüft). Ohne Eingabe wird das Master-Passwort als bisheriges probiert. Lehnt ein Gerät beim Übernehmen, Einrichten oder Passwort-Setzen die bekannten Passwörter ab, fragt der Job nach dem aktuellen Passwort und startet den Vorgang damit neu; das eingegebene Passwort wird weder gespeichert noch geloggt. Der DNS-Name in den Gerätedetails verlinkt auf die Weboberfläche des Geräts (https bei installiertem Zertifikat, sonst http). |
 | F14 | Einstellungen in der Oberfläche | Seite „Einstellungen“ für Standardwerte (NTP, Zeitzone, Standort, Datumsformat, Eco-Modus/AP/Bluetooth/LED einzeln abschaltbar), Vorauswahl im Assistenten (Schritte, Firmware-Kanal), Netz/Zertifikat (DNS-Domain, IP-Bereich, Unbound neu laden, CA, Laufzeit) und Zeitlimits. Gespeichert in SQLite mit Vorrang vor .env/HA-Optionen, geprüft wie beim Laden, einzeln zurücksetzbar. Keine Secrets und keine Verbindungs-/Sicherheitseinstellungen. |
+| F15 | Gerät in Home Assistant austauschen | Ein HA-Gerät durch ein anderes ersetzen – auch eines anderen Herstellers –, ohne dass Statistiken oder Automationen verloren gehen. Shellys (WLAN oder Zigbee) müssen dazu im Inventar sein. **Kompatibel** ist das neue Gerät, wenn jede Hauptentität des alten (ohne `entity_category`, aktiv) einen Partner mit gleicher Domäne, Geräteklasse und Einheit hat; Diagnose-/Konfigurationsentitäten dürfen entfallen. Die Zuordnung erfolgt automatisch (Übersetzungsschlüssel, Kanal der unique_id, Name) und ist in der **Vorschau** je Zeile änderbar. Die Vorschau zeigt außerdem die UI-Automationen und -Skripte mit Geräte-Verweisen. **Ablauf nach Bestätigung:** HA-Backup (in der App über den Supervisor), Geräte-ID und Registry-IDs der Entitäten in Automationen/Skripten ersetzen, altes Gerät entfernen (eigener Integrationseintrag → Eintrag löschen, sonst Gerät aus der Registry; lehnt die Integration ab → Abbruch mit Hinweis), neue Entitäten in die alten entity_ids umbenennen (Name, Icon, Bereich übernommen), Bereich/Name des Geräts übernehmen. Optional (beide Shellys per WLAN): Kea-Reservierung (IP, Hostname) auf die neue MAC umziehen, neues Gerät neu starten; das alte verschwindet aus dem Inventar. |
 | F10 | Protokoll | Jede Aktion pro Gerät mit Zeitpunkt, Ergebnis und Fehlertext nachvollziehbar. |
 | F10a | Schritt-Logging und Fehlerdiagnose | Jeder Arbeitsschritt wird mit Start, Ende und Dauer geloggt; die Job-Anzeige zeigt den laufenden Schritt. Bei einem Fehler nennen Log, Job-Anzeige und Protokoll den fehlgeschlagenen Schritt, Fehlertyp, Meldung mit betroffenem Host/Aufruf und die Ursachenkette; das Log enthält zusätzlich den Traceback. Log-Level einstellbar (`log_level`), Log-Datei unter `<data_dir>/logs/`. Secrets werden geschwärzt. |
 
@@ -88,6 +89,28 @@ geschoben, Fundament zuerst.
 | –  | In OPNsense gibt es bereits eine **interne CA**. Sie wird in der Konfiguration über ihren Namen (`descr`) ausgewählt. |
 
 Damit ändert sich F2: Statt „ins WLAN bringen“ heißt es jetzt „Gerät übernehmen“ (erkennen, Passwort setzen, ins Inventar aufnehmen).
+
+### 5.2 Entscheidungen zu F15 (geklärt am 2026-11-25)
+
+| Frage | Entscheidung |
+|-------|--------------|
+| Eingriff in Home Assistant | **Automatisch mit Vorschau**: erst zeigen, dann nach Bestätigung ändern. |
+| Kompatibilität | **Jede Hauptentität braucht einen Partner** (gleiche Domäne, Geräteklasse, Einheit); auch andere Hersteller. Shellys müssen im Inventar sein. |
+| Altes Gerät | **Aus Home Assistant entfernen** (Shelly: Integrationseintrag löschen; sonst Gerät aus der Registry). |
+| Reservierung | **Optional umziehen** (Checkbox, Standard an), wenn beide Geräte Shellys per WLAN im Inventar sind. |
+| Backup | **In der HA-App automatisch** (Supervisor, Teil-Backup Home Assistant Core); lokal nur Hinweis. |
+| Zugriff | In der App über den Supervisor (`homeassistant_api`, `hassio_role: backup`), lokal `ha_url` + `ha_token`. |
+
+**Recorder-Verhalten (HA-Core-Quellcode, `recorder/entity_registry.py`, `table_managers/statistics_meta.py`):** Beim
+Entfernen einer Entität bleiben ihre Statistiken erhalten. Wird danach eine andere Entität in deren entity_id
+umbenannt, verweigert der Recorder das Verschieben der Historie der neuen Entität (statistic_id belegt, nur Log), neue
+Werte landen aber unter der alten statistic_id. Ergebnis: Die Statistik läuft weiter; Werte, die das neue Gerät vor dem
+Austausch gesammelt hat, fehlen. Geräte-Trigger/-Aktionen speichern `device_id` und die Registry-ID der Entität
+(32 Hex-Zeichen, `cv.entity_id_or_uuid`) – beide werden in UI-Automationen und -Skripten ersetzt.
+
+**Noch an echter Installation zu prüfen:** Fortsetzung der Statistik (inkl. Energie-Dashboard), Löschen des
+Integrationseintrags bzw. Entfernen von Geräten aus Zigbee2MQTT/MQTT, Supervisor-Backup, Kea-Endpunkt
+`kea/dhcpv4/del_reservation/<uuid>`, Verhalten der Shelly-Integration bei geänderter IP nach dem Umzug.
 
 ## 6. Erkenntnisse aus der Recherche
 

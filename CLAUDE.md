@@ -6,7 +6,8 @@ Device Manager (bis 0.3.x „Shelly Manager“): Geräteverwaltung im Heimnetz, 
 HTTPS-Zertifikate (OPNsense-CA → Shelly), Gen4-Zigbee-Geräte per Zigbee2MQTT kurz ins WLAN holen, um sie zu aktualisieren.
 Läuft lokal (Entwicklung) und als Home-Assistant-App (Ingress).
 
-## Stand (2026-11-23)
+## Stand (2026-11-25)
+- v0.7.0: F15 Gerät in Home Assistant austauschen (`services/replace.py`, `ha/client.py`, Seite „Austauschen“).
 - v0.6.5: Suchtreffer mit Spalten der Geräteliste, Reservierungs-Symbol, DNS-Name (PTR) und HTTPS-Zertifikat.
 - v0.6.0: Gerätedetails mit „Standardwerte setzen“, Passwort-Icons (Auge/Kopieren), DHCP-Client-ID aus der Kea-Lease.
 - v0.5.0: F13 Passwort setzen/nachfragen (`PasswordRequired`, Job-`Retry`), F14 Seite „Einstellungen“
@@ -35,6 +36,10 @@ Läuft lokal (Entwicklung) und als Home-Assistant-App (Ingress).
   Eco/AP aus/Bluetooth aus/LED aus einzeln abschaltbar (aus = am Gerät nicht ändern; AP-Passwort immer).
 - Einstellungen-Seite (F14): Werte in SQLite haben Vorrang vor .env/HA-Optionen, keine Secrets/Verbindungen.
   `ctx.base_settings` = .env/Optionen, `ctx.settings` = mit Overrides. Neue änderbare Felder in `config.EDITABLE_GROUPS`.
+- Geräteaustausch (F15, Entscheidungen in docs/01 5.2): Vorschau, dann automatisch. Kompatibel = jede Hauptentität hat
+  Partner (Domäne, Geräteklasse, Einheit), auch andere Hersteller; Shellys müssen im Inventar sein. Reihenfolge:
+  Backup → Verweise (device_id, Registry-IDs) in UI-Automationen/-Skripten ersetzen → altes Gerät entfernen →
+  neue Entitäten in alte entity_ids umbenennen (Statistik läuft weiter, Recorder-Regel) → optional Reservierung umziehen.
 - Fremdes Passwort (F13): Job fragt nach dem aktuellen Passwort (`PasswordRequired` + `Retry` am Job) und stellt
   auf das abgeleitete um; Eingabe nie speichern oder loggen. Die Umbenennung ändert die Ableitung nicht.
 - Name: wie Hostname, aber Großbuchstaben erlaubt (`validate_name`); Kea-Hostname und Gerätename = Name,
@@ -67,6 +72,8 @@ python scripts/publish_addon.py ../ha-apps --commit   # App-Repo füllen (danach
   - `context.py`: Fabrik für Adapter. Tests setzen hier Transporte, Bus, TLS-Verifier, `cert_fetcher`
     (HTTPS-Zertifikat gefundener Geräte), `resolver` (Reverse-DNS) und `sleep` ein.
   - `shelly/client.py` (RPC, Digest SHA-256), `opnsense/client.py` (Kea + Trust), `z2m/bus.py` (PahoBus/InMemoryBus), `z2m/client.py`
+  - `ha/client.py`: Home Assistant (WebSocket: Registry, Zustände; REST: Integrationen, Automationen, Skripte;
+    Supervisor-Backup). In der App über den Supervisor, lokal `ha_url`/`ha_token` (`ctx.ha()`).
   - `services/identity.py`: Identitätsprüfung (IP/ID/MAC/Lease), Passwörter setzen, prüfen und umstellen
     (`set_device_password`, `switch_to_device_password`)
   - `services/`: `inventory` F1 + F12 (`check_status`), `adopt` F2, `reservation` F3, `firmware` F4, `certificate` F5, `zigbee` F6, `provision` F7
@@ -124,6 +131,10 @@ python scripts/publish_addon.py ../ha-apps --commit   # App-Repo füllen (danach
   (`ui_data.df` = Datumsformat der Weboberfläche, nicht dokumentiert, am Plug M Gen3 ausgelesen; übrige ui_data-Werte erhalten), `WiFi.SetConfig {ap.enable, ap.pass}`,
   `BLE.SetConfig {rpc.enable}` (ab 2.0.0 kein `enable`), `PLUGS_UI.SetConfig {leds.mode: off}` (nur Plug M Gen3), `Shelly.SetAuth {user,realm,ha1}`,
   `Shelly.PutHTTPServerCert/Key {data,append}` ab FW 2.0.0, danach `Shelly.Reboot`).
+- Home Assistant (HA-Core-Quellcode): WS `config/device_registry/list|update|remove`, `config/entity_registry/list|update
+  {new_entity_id}|remove`, `get_states` (device_class/Einheit/state_class nur im Zustand); REST
+  `GET/DELETE /api/config/config_entries/entry[/<id>]`, `GET/POST /api/config/automation/config/<id>` (id = unique_id der
+  Registry-Entität), `/api/config/script/config/<key>`; Supervisor `POST /backups/new/partial {homeassistant: true}`.
 - Z2M (Gen4): `zigbee2mqtt/<name>/set {"wifi_config": {enabled, ssid, password}}`, `/get {"ip_address": ""}`. Keine MAC über Zigbee.
 - OPNsense: `kea/dhcpv4/{search_subnet,search_reservation,add_reservation,set_reservation/<uuid>}`, `kea/leases4/search`,
   `kea/service/reconfigure`, `unbound/service/reconfigure`, `trust/ca/search`, `trust/{ca,cert}/generate_file/<uuid>/<crt|prv>`, `trust/cert/{add,search,del/<uuid>}`.
@@ -133,4 +144,6 @@ python scripts/publish_addon.py ../ha-apps --commit   # App-Repo füllen (danach
 - Kea-Hostname mit Großbuchstaben an echter OPNsense prüfen (Validierung des Felds).
 - Live-Verifikation: Format von `altnames_dns`/`altnames_ip` (zeilengetrennt?), Z2M-`wifi_config` an echter Gen4-Hardware,
   Ingress-Quell-IP bei `host_network`.
+- F15 an echtem Home Assistant prüfen: Statistik-Fortsetzung, Entfernen von MQTT-/Z2M-Geräten, Supervisor-Backup,
+  Kea `del_reservation`, Shelly-Integration nach IP-Wechsel.
 - GitHub-Repos `macpo-homelab/device-manager` und `macpo-homelab/ha-apps` anlegen und erstmals pushen.

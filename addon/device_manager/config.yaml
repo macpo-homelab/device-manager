@@ -1,5 +1,5 @@
 name: Device Manager
-version: "0.6.6"
+version: "0.7.0"
 slug: device_manager
 description: Geräte im Heimnetz verwalten – Shelly-Geräte übernehmen, IP in OPNsense reservieren, Firmware und HTTPS-Zertifikate verwalten, Gen4-Zigbee-Geräte aktualisieren
 arch:
@@ -14,6 +14,10 @@ panel_title: Device Manager
 host_network: true
 services:
   - mqtt:want
+# Gerät austauschen (F15): Registry/Automationen über die Core-API, Backup vor dem Austausch
+homeassistant_api: true
+hassio_api: true
+hassio_role: backup
 map:
   - ssl:ro
 options:

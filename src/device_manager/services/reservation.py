@@ -217,3 +217,46 @@ def _remember(ctx: Context, result: ReservationResult) -> None:
         device.hostname = result.hostname
         device.name = result.name or device.name
         ctx.store.upsert_device(device)
+
+
+async def move_reservation(
+    ctx: Context, old: Device, new: Device, progress: Progress = noop_progress
+) -> ReservationResult:
+    """Geräteaustausch (F15): Reservierung (IP, Hostname) des alten Geräts auf die MAC des neuen umziehen.
+
+    Eine eigene Reservierung des neuen Geräts wird gelöscht. Danach startet das neue Gerät neu und bezieht die
+    alte IP; im Inventar übernimmt es Name und Hostname, der Eintrag des alten Geräts wird entfernt.
+    """
+    if not old.mac or not new.mac:
+        raise ServiceError("Reservierung umziehen: MAC des alten oder neuen Geräts unbekannt")
+    with step(f"Reservierung {old.mac} → {new.mac}"):
+        api = ctx.opnsense()
+        with step("Reservierungen aus OPNsense lesen"):
+            reservations = await api.kea_reservations()
+        source = next((r for r in reservations if r.hw_address == old.mac), None)
+        if source is None:
+            raise ServiceError(f"Für das alte Gerät {old.mac} gibt es keine Kea-Reservierung zum Umziehen")
+        own = next((r for r in reservations if r.hw_address == new.mac), None)
+        if own is not None:
+            with step(f"Bisherige Reservierung des neuen Geräts ({own.ip_address}) löschen"):
+                await api.kea_del_reservation(own.uuid)
+            progress(f"Bisherige Reservierung {new.mac} → {own.ip_address} gelöscht")
+        description = description_for(ctx, new.mac)
+        with step("Reservierung umschreiben"):
+            await api.kea_set_reservation(
+                source.uuid, source.subnet, source.ip_address, new.mac, source.hostname, description
+            )
+        progress(f"Reservierung {source.ip_address} ({source.hostname}) gehört jetzt {new.mac}")
+        with step("Kea-DHCP neu konfigurieren"):
+            await api.kea_reconfigure()
+        await _reload_dns(ctx, api, source.hostname.lower(), progress)
+
+        result = ReservationResult(
+            source.ip_address, source.hostname.lower(), new.mac, source.uuid, changed=True, name=source.hostname
+        )
+        # Inventar: das neue Gerät übernimmt Name/Hostname, das alte verschwindet
+        ctx.store.delete_device(old.key)
+        _remember(ctx, result)
+        if new.ip and new.connection != "zigbee":
+            await apply_reservation(ctx, new.ip, result, progress)
+        return result

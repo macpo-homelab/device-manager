@@ -13,6 +13,9 @@ from device_manager.context import Context
 from device_manager.store import Store
 from device_manager.tls import CertInfo, cert_info
 from device_manager.z2m.bus import InMemoryBus
+from tests.simulators.ha_sim import LOCAL_URL as HA_URL
+from tests.simulators.ha_sim import TOKEN as HA_TOKEN
+from tests.simulators.ha_sim import HASim
 from tests.simulators.network import SimNetwork
 from tests.simulators.opnsense_sim import API_KEY, API_SECRET, OPNsenseSim
 from tests.simulators.shelly_sim import ShellySim
@@ -46,6 +49,8 @@ def settings(tmp_path: Path) -> Settings:
         wifi_ssid=WIFI_SSID,
         wifi_password=WIFI_PASSWORD,
         allowed_hosts=["testserver"],
+        ha_url=HA_URL,
+        ha_token=HA_TOKEN,
     )
 
 
@@ -121,7 +126,14 @@ def make_resolver(network: SimNetwork):  # type: ignore[no-untyped-def]
 
 
 @pytest.fixture
-def ctx(settings: Settings, store: Store, network: SimNetwork, opnsense: OPNsenseSim, bus: InMemoryBus) -> Context:
+def ha() -> HASim:
+    return HASim()
+
+
+@pytest.fixture
+def ctx(
+    settings: Settings, store: Store, network: SimNetwork, opnsense: OPNsenseSim, bus: InMemoryBus, ha: HASim
+) -> Context:
     return Context(
         settings=settings,
         store=store,
@@ -131,6 +143,9 @@ def ctx(settings: Settings, store: Store, network: SimNetwork, opnsense: OPNsens
         tls_verifier=make_tls_verifier(network),
         cert_fetcher=make_cert_fetcher(network),
         resolver=make_resolver(network),
+        ha_ws_connect=ha.connect,
+        ha_transport=ha.transport(),
+        supervisor_token=None,  # lokaler Betrieb; Supervisor-Tests setzen das Token selbst
         sleep=fast_sleep,
     )
 

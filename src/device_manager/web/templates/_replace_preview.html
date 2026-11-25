@@ -1,0 +1,66 @@
+<section class="panel replace-preview" aria-labelledby="preview-title">
+  <h2 id="preview-title">{{ plan.old.label }} → {{ plan.new.label }}</h2>
+  {% for p in plan.problems %}<p class="error">{{ p }}</p>{% endfor %}
+  {% if plan.missing %}
+  <p class="error">Nicht kompatibel: {{ plan.missing | length }} Entität(en) des alten Geräts haben beim neuen Gerät keinen
+    passenden Partner (gleiche Art, Geräteklasse und Einheit).</p>
+  {% endif %}
+
+  <form id="replace-mapping" hx-post="replace/preview" hx-target="#preview" hx-include="#replace-form" hx-trigger="change">
+  <table class="mapping">
+    <thead><tr><th>Altes Gerät (bleibt erhalten)</th><th>Art</th><th>Neue Entität</th></tr></thead>
+    <tbody>
+    {% for m in plan.matches %}
+      <tr class="{{ 'missing' if m.required and m.new is none else '' }}">
+        <td><span class="mono">{{ m.old.entity_id }}</span>
+          {% if m.old.name or m.old.original_name %}<span class="sub">{{ m.old.name or m.old.original_name }}</span>{% endif %}</td>
+        <td class="nowrap">{{ m.old.device_class or m.old.domain }}{% if m.old.unit %} · {{ m.old.unit }}{% endif %}
+          {% if not m.required %}<span class="sub">optional</span>{% endif %}</td>
+        <td>
+          {% if m.candidates %}
+          <select name="map:{{ m.old.id }}" aria-label="Partner für {{ m.old.entity_id }}">
+            {% if not m.required %}<option value="">– entfällt –</option>{% endif %}
+            {% for c in m.candidates %}
+            <option value="{{ c.id }}"{% if m.new and c.id == m.new.id %} selected{% endif %}>{{ c.entity_id }}{% if c.original_name %} – {{ c.original_name }}{% endif %}</option>
+            {% endfor %}
+          </select>
+          {% else %}<span class="{{ 'error-text' if m.required else 'muted' }}">kein passender Partner{{ '' if m.required else ' – entfällt' }}</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </form>
+
+  <h3>Automationen und Skripte mit Geräte-Verweisen</h3>
+  {% if plan.references %}
+  <ul class="refs">
+    {% for r in plan.references %}<li><span class="mono">{{ r.entity_id }}</span> – {{ r.hits }} Verweis(e) werden umgestellt</li>{% endfor %}
+  </ul>
+  {% else %}
+  <p class="hint">Keine. Automationen mit entity_ids laufen ohne Änderung weiter.</p>
+  {% endif %}
+  <p class="hint">Nur über die Oberfläche verwaltete Automationen und Skripte werden umgestellt; YAML-Pakete bitte selbst prüfen.</p>
+
+  <form id="replace-options" class="checks">
+    {% if plan.can_move_reservation %}
+    <label class="check"><input type="checkbox" name="move_ip" value="true" checked>
+      <span>Kea-Reservierung umziehen
+        <small class="hint">Das neue Gerät bekommt IP und DNS-Namen des alten ({{ plan.old_inventory.hostname or plan.old_inventory.ip }}) und startet neu.</small></span></label>
+    {% endif %}
+    <label class="check"><input type="checkbox" name="backup" value="true" checked{% if not supervisor %} disabled{% endif %}>
+      <span>Vorher ein Backup von Home Assistant anlegen
+        {% if not supervisor %}<small class="hint">Nur in der HA-App möglich – lokal bitte vorher selbst sichern.</small>{% endif %}</span></label>
+  </form>
+
+  <div class="form-actions">
+    {% if plan.compatible %}
+    <button class="primary" hx-post="replace/run" hx-include="#replace-form, #replace-mapping, #replace-options"
+            hx-target="#msg" hx-disabled-elt="this"
+            hx-confirm="{{ plan.old.label }} in Home Assistant durch {{ plan.new.label }} ersetzen? Das alte Gerät wird aus Home Assistant entfernt.">Austausch starten</button>
+    <span class="hint">Das alte Gerät wird aus Home Assistant {% if plan.old_inventory %}und dem Inventar {% endif %}entfernt.</span>
+    {% else %}
+    <span class="error-text">Austausch erst möglich, wenn alle Hauptentitäten einen Partner haben.</span>
+    {% endif %}
+  </div>
+</section>

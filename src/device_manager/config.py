@@ -89,6 +89,11 @@ class Settings(BaseSettings):
     # local: Schlüssel wird nur einmal ausgeliefert und nicht in OPNsense gespeichert.
     cert_key_location: Literal["firewall", "local"] = "firewall"
 
+    # Home Assistant (Geräteaustausch, F15). In der HA-App automatisch über den Supervisor;
+    # lokal URL (z. B. http://homeassistant.local:8123) und Long-Lived Access Token eines Administrators.
+    ha_url: str = ""
+    ha_token: SecretStr = SecretStr("")
+
     # MQTT / Zigbee2MQTT
     mqtt_host: str = ""
     mqtt_port: int = 1883
@@ -105,7 +110,13 @@ class Settings(BaseSettings):
         return v
 
     @field_validator(
-        "shelly_password", "wifi_password", "opnsense_api_key", "opnsense_api_secret", "mqtt_password", mode="before"
+        "shelly_password",
+        "wifi_password",
+        "opnsense_api_key",
+        "opnsense_api_secret",
+        "mqtt_password",
+        "ha_token",
+        mode="before",
     )
     @classmethod
     def _decrypt_secret(cls, v: Any) -> Any:
@@ -126,7 +137,7 @@ class Settings(BaseSettings):
             ipaddress.IPv4Network(net, strict=False)
         return v
 
-    @field_validator("opnsense_url")
+    @field_validator("opnsense_url", "ha_url")
     @classmethod
     def _strip_slash(cls, v: str) -> str:
         return v.rstrip("/")
@@ -161,6 +172,7 @@ class Settings(BaseSettings):
             self.opnsense_api_key,
             self.opnsense_api_secret,
             self.mqtt_password,
+            self.ha_token,
         ]
         return [v.get_secret_value() for v in values if v.get_secret_value()]
 

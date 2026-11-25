@@ -1,5 +1,17 @@
 # Änderungen
 
+## 0.7.0
+
+- **Neu: Gerät austauschen.** Unter „Austauschen“ (oder in den Gerätedetails) ein Gerät in Home Assistant durch ein
+  anderes ersetzen – auch eines anderen Herstellers. Die Entitäten des neuen Geräts übernehmen die entity_ids des
+  alten, damit Statistiken, Energie-Dashboard und Automationen weiterlaufen. Automationen und Skripte mit
+  Geräte-Triggern oder -Aktionen werden auf das neue Gerät umgestellt.
+- Vor dem Austausch zeigt eine Vorschau, welche Entität welche übernimmt (änderbar), welche Automationen angepasst
+  werden und ob das neue Gerät kompatibel ist.
+- Vorher legt die App automatisch ein Backup von Home Assistant an. Sind beide Geräte Shellys, zieht auf Wunsch auch
+  die IP-Reservierung mit um.
+- Die App braucht dafür Zugriff auf Home Assistant und das Recht, Backups anzulegen (neu in der App-Konfiguration).
+
 ## 0.6.6
 
 - Geräteliste und neue Geräte: Statt des DNS-Namens öffnet ein Symbol in der Spalte „Web“ die Weboberfläche des
