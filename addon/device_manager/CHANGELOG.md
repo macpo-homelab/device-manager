@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.7.8
+
+- Keine Änderung an der App; nur das Veröffentlichungsskript gibt seine Meldungen unter Windows korrekt aus.
+
 ## 0.7.7
 
 - Seite „Austauschen“: Werden mehrere Zuordnungen kurz nacheinander geändert, springt keine Auswahl mehr

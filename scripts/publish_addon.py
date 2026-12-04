@@ -73,6 +73,8 @@ def commit(target: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # Windows-Konsole (cp1252) kann „→“ und „⋮“ nicht ausgeben
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("target", type=Path, help="lokaler Klon des App-Repositorys")
     parser.add_argument("--url", default=DEFAULT_URL, help="URL des App-Repositorys (für repository.yaml)")
