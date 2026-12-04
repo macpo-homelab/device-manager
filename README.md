@@ -75,7 +75,24 @@ Danach in Home Assistant App-Store → ⋮ → „Nach Updates suchen“. Nur f�
 ## Lizenz
 
 MIT, siehe [LICENSE](LICENSE). Mitgelieferte Fremdkomponenten (htmx, IBM Plex) und Markenhinweise:
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Das Projekt ist unabhängig und nicht mit Shelly Group,
-Nabu Casa / Home Assistant oder Deciso / OPNsense verbunden.
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). 
 
-Gefällt dir das Projekt? Über [GitHub Sponsors](https://github.com/sponsors/macpo) kannst du die Entwicklung unterstützen.
+## Unterstützung
+
+Wenn es Dir gefällt und/oder Zeit oder Nerve erspart hat, lass gerne ein ⭐ für das Repository da und unterstütze mich...
+
+<p align="center">
+  <a href="https://github.com/sponsors/macpo">
+    <img src="https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="GitHub Sponsors">
+  </a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://www.buymeacoffee.com/macpo">
+    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me A Coffee">
+  </a>
+</p>
+
+<p align="center"><sub>Mit ☕ und viel YAML gebaut in meinem Homelab.</sub></p>
+
+---
+
+<sub>Die Projekte sind unabhängig und nicht mit Shelly Group, Nabu Casa / Home Assistant oder Deciso / OPNsense verbunden. Alle Marken gehören ihren Inhabern.</sub>
