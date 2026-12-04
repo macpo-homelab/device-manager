@@ -5,21 +5,29 @@
   <p class="error">Nicht kompatibel: {{ plan.missing | length }} Entität(en) des alten Geräts haben beim neuen Gerät keinen
     passenden Partner (gleiche Art, Geräteklasse und Einheit).</p>
   {% endif %}
+  {% if plan.dropped_required %}
+  <p class="warn-text">{{ plan.dropped_required | length }} wichtige Entität(en) entfallen: Ihre Statistik endet, und
+    Automationen, die sie verwenden, funktionieren danach nicht mehr.</p>
+  {% endif %}
 
-  <form id="replace-mapping" hx-post="replace/preview" hx-target="#preview" hx-include="#replace-form" hx-trigger="change">
+  <form id="replace-mapping" hx-post="replace/preview" hx-target="#preview" hx-include="#replace-form" hx-trigger="change"
+        hx-sync="this:replace" hx-indicator="#mapping-busy">
+  {# hx-sync replace: Eine neue Änderung bricht die laufende Vorschau ab und schickt alle aktuellen Werte – sonst
+     überschreibt die verspätete Antwort der vorigen Änderung die neue Auswahl. #}
+  <p id="mapping-busy" class="hint busy" aria-live="polite">Vorschau wird aktualisiert …</p>
   <table class="mapping">
     <thead><tr><th>Altes Gerät (bleibt erhalten)</th><th>Art</th><th>Neue Entität</th></tr></thead>
     <tbody>
     {% for m in plan.matches %}
-      <tr class="{{ 'missing' if m.required and m.new is none else '' }}">
-        <td><span class="mono">{{ m.old.entity_id }}</span>
+      <tr class="{{ 'important' if m.required else '' }}{{ ' missing' if m.required and m.new is none and not m.dropped else '' }}">
+        <td>{% if m.required %}<span class="badge" title="Hauptentität: braucht einen Partner oder bewusst „entfällt“">wichtig</span>{% endif %}
+          <span class="mono">{{ m.old.entity_id }}</span>
           {% if m.old.name or m.old.original_name %}<span class="sub">{{ m.old.name or m.old.original_name }}</span>{% endif %}</td>
-        <td class="nowrap">{{ m.old.device_class or m.old.domain }}{% if m.old.unit %} · {{ m.old.unit }}{% endif %}
-          {% if not m.required %}<span class="sub">optional</span>{% endif %}</td>
+        <td class="nowrap">{{ m.old.device_class or m.old.domain }}{% if m.old.unit %} · {{ m.old.unit }}{% endif %}</td>
         <td>
           {% if m.candidates %}
           <select name="map:{{ m.old.id }}" aria-label="Partner für {{ m.old.entity_id }}">
-            {% if not m.required %}<option value="">– entfällt –</option>{% endif %}
+            <option value=""{% if m.new is none %} selected{% endif %}>– entfällt –</option>
             {% for c in m.candidates %}
             <option value="{{ c.id }}"{% if m.new and c.id == m.new.id %} selected{% endif %}>{{ c.entity_id }}{% if c.original_name %} – {{ c.original_name }}{% endif %}</option>
             {% endfor %}
@@ -60,7 +68,7 @@
             hx-confirm="{{ plan.old.label }} in Home Assistant durch {{ plan.new.label }} ersetzen? Das alte Gerät wird aus Home Assistant entfernt.">Austausch starten</button>
     <span class="hint">Das alte Gerät wird aus Home Assistant {% if plan.old_inventory %}und dem Inventar {% endif %}entfernt.</span>
     {% else %}
-    <span class="error-text">Austausch erst möglich, wenn alle Hauptentitäten einen Partner haben.</span>
+    <span class="error-text">Austausch erst möglich, wenn alle wichtigen Entitäten einen Partner haben.</span>
     {% endif %}
   </div>
 </section>

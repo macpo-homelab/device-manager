@@ -255,7 +255,20 @@ table.devices td a.web-link:hover { text-decoration: none; }
 
 /* Gerät austauschen */
 .replace-preview h3 { font-size: 1rem; margin: 1.1rem 0 .4rem; }
-table.mapping select { max-width: 22rem; }
+.page-intro { max-width: none; }
+/* alle Auswahlen der Seite gleich breit */
+.device-pick select, table.mapping select { width: 26rem; max-width: 100%; }
+table.mapping tr.important td:first-child { border-left: 3px solid var(--signal); }
+table.mapping tr.important .mono { font-weight: 600; }
+table.mapping .badge { display: inline-block; margin-right: .35rem; padding: 0 .35rem; border-radius: 3px;
+  font-size: .75em; text-transform: uppercase; letter-spacing: .04em; color: var(--signal);
+  border: 1px solid currentColor; vertical-align: .1em; }
+.pick-head { display: flex; justify-content: space-between; gap: .5rem; }
+.pick-count { font-size: .9em; }
+/* Beschreibungen der Seite über die ganze Breite */
+#replace-form p, .replace-preview p { max-width: none; }
+.replace-preview .busy { visibility: hidden; margin: 0; }
+.replace-preview .busy.htmx-request { visibility: visible; }
 table.mapping tr.missing td { color: var(--error-ink); }
 ul.refs { margin: .2rem 0 .5rem; padding-left: 1.2rem; }
 .replace-link { margin: 1rem 0 0; }

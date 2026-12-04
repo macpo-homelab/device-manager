@@ -16,7 +16,7 @@ from .ha.client import HomeAssistantClient, WsConnect, default_ws_connect
 from .opnsense.client import OPNsenseClient
 from .shelly.client import ShellyClient, derive_password
 from .store import Device, Store
-from .tls import CertInfo, fetch_server_cert, reverse_dns, verify_https
+from .tls import CertInfo, fetch_server_cert, forward_dns, reverse_dns, verify_https
 from .z2m.bus import MqttBus
 from .z2m.client import Z2MError, Zigbee2Mqtt
 
@@ -38,6 +38,7 @@ class Context:
     tls_verifier: TlsVerifier = verify_https
     cert_fetcher: CertFetcher = fetch_server_cert  # Zertifikat gefundener Geräte (nur lesen)
     resolver: Resolver = reverse_dns  # DNS-Name gefundener Geräte (PTR)
+    host_resolver: Resolver = forward_dns  # IPv4 zu einem DNS-Namen (Übernahme per Name)
     # Home Assistant: Tests setzen WebSocket- und HTTP-Transport des Simulators ein
     ha_ws_connect: WsConnect = default_ws_connect
     ha_transport: httpx.AsyncBaseTransport | None = None

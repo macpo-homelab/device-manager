@@ -2,7 +2,7 @@
 {% block title %}Gerät austauschen – Device Manager{% endblock %}
 {% block content %}
 <div class="page-head"><h1>Gerät austauschen</h1></div>
-<p class="hint">Ersetzt in Home Assistant ein Gerät durch ein anderes – auch eines anderen Herstellers. Die Entitäten des
+<p class="hint page-intro">Ersetzt in Home Assistant ein Gerät durch ein anderes – auch eines anderen Herstellers. Die Entitäten des
   neuen Geräts übernehmen die entity_ids des alten, damit Statistiken, Energie-Dashboard und Automationen weiterlaufen.
   Automationen und Skripte mit Geräte-Triggern oder -Aktionen werden auf das neue Gerät umgestellt.
   Den Austausch direkt nach dem Einbinden des neuen Geräts machen: Werte, die das neue Gerät vorher gesammelt hat,
@@ -14,8 +14,12 @@
 <form id="replace-form" class="panel" hx-post="replace/preview" hx-target="#preview" hx-disabled-elt="find button">
   <div class="fields">
     {% for field, label in (("old", "Altes Gerät"), ("new", "Neues Gerät")) %}
-    <label class="field">{{ label }}
-      <select name="{{ field }}" required>
+    <div class="field device-pick">
+      <div class="pick-head"><label for="replace-{{ field }}">{{ label }}</label>
+        <small class="pick-count" data-filter-count="replace-{{ field }}" aria-live="polite"></small></div>
+      <input type="search" class="pick-search" data-filter-select="replace-{{ field }}" placeholder="Suchen (Name, Hersteller, Modell) …"
+             aria-label="{{ label }} suchen" autocomplete="off" spellcheck="false">
+      <select id="replace-{{ field }}" name="{{ field }}" required>
         <option value="">– auswählen –</option>
         {% for manufacturer, items in devices | groupby("manufacturer") %}
         <optgroup label="{{ manufacturer or 'Ohne Hersteller' }}">
@@ -25,7 +29,7 @@
         </optgroup>
         {% endfor %}
       </select>
-    </label>
+    </div>
     {% endfor %}
     <button type="submit" class="primary">Vorschau</button>
   </div>

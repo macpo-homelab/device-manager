@@ -125,6 +125,15 @@ def make_resolver(network: SimNetwork):  # type: ignore[no-untyped-def]
     return resolve
 
 
+def make_host_resolver(network: SimNetwork):  # type: ignore[no-untyped-def]
+    """Ersetzt die A-Abfrage: Umkehrung von network.ptr."""
+
+    async def resolve(name: str) -> str | None:
+        return next((ip for ip, n in network.ptr.items() if n.lower() == name.lower()), None)
+
+    return resolve
+
+
 @pytest.fixture
 def ha() -> HASim:
     return HASim()
@@ -143,6 +152,7 @@ def ctx(
         tls_verifier=make_tls_verifier(network),
         cert_fetcher=make_cert_fetcher(network),
         resolver=make_resolver(network),
+        host_resolver=make_host_resolver(network),
         ha_ws_connect=ha.connect,
         ha_transport=ha.transport(),
         supervisor_token=None,  # lokaler Betrieb; Supervisor-Tests setzen das Token selbst

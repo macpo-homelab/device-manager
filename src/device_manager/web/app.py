@@ -393,9 +393,15 @@ def create_app(settings: Settings, context: Context | None = None) -> FastAPI:
         if job is None:
             raise HTTPException(404, "Job nicht gefunden")
         response = render(request, "_job.html", job=job)
+        events: dict[str, Any] = {}
         if job.status == "ok" and isinstance(job.result, Device) and job.result.ip:
             # Übernahme fertig: Geräteliste neu laden, Treffer aus der Suchliste entfernen (forms.js)
-            response.headers["HX-Trigger"] = json.dumps({"device-adopted": {"ip": job.result.ip}})
+            events["device-adopted"] = {"ip": job.result.ip}
+        if job.status == "ok" and job.device_key:
+            # z. B. Firmware oder Zertifikat: Gerätedetails neu laden (forms.js)
+            events["device-changed"] = {"key": job.device_key}
+        if events:
+            response.headers["HX-Trigger"] = json.dumps(events)
         return response
 
     @app.post("/jobs/{job_id}/action", response_class=HTMLResponse)

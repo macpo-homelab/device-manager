@@ -12,6 +12,7 @@ Geprüft wurde Commit `2c98064`. Es gab zwei bestätigte Schwachstellen. Beide s
 **Behebung:**
 - `services/identity.py`:
   - `check_target_ip`: Das Ziel muss eine private IPv4-Adresse sein, optional eingeschränkt auf `device_networks`. Die Prüfung läuft vor der ersten Anfrage.
+    Ein DNS-Name wird vorher genau einmal aufgelöst (`resolve_host`); Prüfung und alle Anfragen nutzen danach die IP (kein Rebinding).
   - `verify_identity`:
     - Die Geräte-ID muss auf die MAC enden.
     - Die ID darf nicht schon einem anderen Inventar-Gerät gehören.

@@ -44,6 +44,7 @@ class ShellySim:
     # Wie Plug M mit FW 1.8.99: Update wird installiert, das Gerät startet danach aber nicht von selbst neu
     update_needs_manual_reboot: bool = False
     update_install_ticks: int = 3  # Anfragen, bis das Update installiert ist (restart_required)
+    update_failures: int = 0  # so viele Updates verwirft das Gerät beim Neustart (kommt mit alter Firmware zurück)
     # Zustand
     network: SimNetwork | None = None
     offline_ticks: int = 0
@@ -100,6 +101,9 @@ class ShellySim:
         if self.install_ticks > 0:  # Neustart mitten in der Installation: Update verworfen
             self.pending_version = None
             self.install_ticks = 0
+        if self.pending_version and self.update_failures > 0:
+            self.update_failures -= 1
+            self.pending_version = None
         if self.pending_version and not self.update_breaks_device:
             self.ver = self.pending_version
             self.available = {k: v for k, v in self.available.items() if v != self.ver}

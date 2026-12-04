@@ -106,7 +106,11 @@ async def test_plan_matches_entities_and_finds_references(ctx, ha):
         },
     )
     ha.add_automation("1002", "licht_per_entity", {"triggers": [{"trigger": "state", "entity_id": "switch.kueche"}]})
+    # YAML-Paket mit Geräte-Verweis: per WebSocket sichtbar, aber nicht per REST änderbar -> nicht aufgeführt
+    ha.add_yaml_automation("1003", "yaml_paket", {"triggers": [{"platform": "device", "device_id": old}]})
+    ha.commands.clear()
     plan = await replace.plan_replacement(ctx, old, new)
+    assert ha.commands.count("automation/config") == 3  # gesucht wird über WebSocket
 
     pairs = {m.old.entity_id: m.new.entity_id if m.new else None for m in plan.matches}
     assert pairs == {
@@ -206,6 +210,30 @@ async def test_override_mapping(ctx, ha):
     assert plan.compatible
     await replace.replace_device(ctx, old, new, {rssi.old.id: ""})
     assert "sensor.shellyplugmg3_aaaaaa000002_rssi" in ha.entities  # nicht umbenannt
+
+
+async def test_important_entity_can_be_dropped_deliberately(ctx, ha):
+    old, new = setup_plugs(ctx, ha)
+    plan = await replace.plan_replacement(ctx, old, new)
+    power = next(m for m in plan.matches if m.old.entity_id == "sensor.kueche_power")
+    assert power.required and power.new is not None
+    plan = await replace.plan_replacement(ctx, old, new, {power.old.id: ""})  # wichtig, bewusst „entfällt“
+    assert plan.compatible and not plan.missing
+    assert [m.old.entity_id for m in plan.dropped_required] == ["sensor.kueche_power"]
+    await replace.replace_device(ctx, old, new, {power.old.id: ""})
+    assert "sensor.kueche_power" not in ha.entities and "switch.kueche" in ha.entities
+
+
+def test_preview_marks_important_entities_and_offers_drop(client, ctx, ha):
+    old, new = setup_plugs(ctx, ha)
+    preview = client.post("/replace/preview", data={"old": old, "new": new}).text
+    rows = preview.split("<tr")[2:]
+    important = [r for r in rows if 'class="important' in r]
+    assert important and all(">wichtig<" in r and "– entfällt –" in r for r in important)
+    assert "optional" not in preview  # Spalte Art: nur Typ und Einheit
+    power_id = next(r.split('name="map:')[1].split('"')[0] for r in important if "sensor.kueche_power" in r)
+    preview = client.post("/replace/preview", data={"old": old, "new": new, f"map:{power_id}": ""}).text
+    assert "wichtige Entität(en) entfallen" in preview and "Austausch starten" in preview
 
 
 async def test_other_manufacturer_in_shared_entry(ctx, ha):
@@ -314,6 +342,11 @@ def test_replace_page_preview_and_run(client, ctx, ha):
     page = client.get("/replace?mac=aa:aa:aa:00:00:01").text
     assert 'href="replace"' in page and f'<option value="{old}" selected>' in page
     assert '<optgroup label="Shelly">' in page
+    # Suchfeld je Auswahl (Filter in forms.js), ohne name -> wird nicht mitgeschickt
+    for field in ("old", "new"):
+        assert f'data-filter-select="replace-{field}"' in page
+        assert f'<select id="replace-{field}" name="{field}"' in page
+    assert 'name="search"' not in page
 
     preview = client.post("/replace/preview", data={"old": old, "new": new}).text
     assert "switch.kueche" in preview and "Austausch starten" in preview and 'name="move_ip"' in preview
@@ -328,6 +361,27 @@ def test_replace_page_preview_and_run(client, ctx, ha):
         time.sleep(0.01)
     assert job["status"] == "ok", job["error"]
     assert ha.entities["switch.kueche"]["device_id"] == new
+
+
+def test_mapping_change_keeps_earlier_drop(client, ctx, ha):
+    """Zwei Änderungen nacheinander (alle Felder wie aus dem Browser): „entfällt“ bleibt erhalten; eine neue Änderung
+    bricht die laufende Vorschau ab (hx-sync), damit eine verspätete Antwort die Auswahl nicht zurücksetzt."""
+    import re
+
+    def selected(html: str) -> dict[str, str]:
+        found = re.findall(r'<select name="(map:[^"]+)"[^>]*>(.*?)</select>', html, re.S)
+        return {
+            n: (re.search(r'<option value="([^"]*)"[^>]*selected', b) or re.search("()", "")).group(1) for n, b in found
+        }
+
+    old, new = setup_plugs(ctx, ha)
+    html = client.post("/replace/preview", data={"old": old, "new": new}).text
+    assert 'hx-sync="this:replace"' in html
+    first, second = list(selected(html))[:2]
+    form = {"old": old, "new": new, **selected(html), first: ""}
+    form = {"old": old, "new": new, **selected(client.post("/replace/preview", data=form).text), second: ""}
+    result = selected(client.post("/replace/preview", data=form).text)
+    assert result[first] == "" and result[second] == ""
 
 
 def test_replace_page_without_home_assistant(client, ctx):

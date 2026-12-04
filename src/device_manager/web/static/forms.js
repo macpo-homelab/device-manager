@@ -129,6 +129,68 @@
     }
   });
 
+  // Job für ein Gerät erfolgreich (HX-Trigger): Kopf und Inhalt der Gerätedetails neu laden,
+  // damit z. B. Firmware-Version und Zertifikat aktuell sind. Die Job-Meldung in #msg bleibt stehen.
+  document.body.addEventListener("device-changed", async (event) => {
+    const key = event.detail && event.detail.key;
+    const layout = document.querySelector("[data-device-key]");
+    if (!key || !layout || layout.dataset.deviceKey !== key) return;
+    let html;
+    try {
+      const response = await fetch(window.location.href, { headers: { Accept: "text/html" } });
+      if (!response.ok) return;
+      html = await response.text();
+    } catch {
+      return;
+    }
+    const fresh = new DOMParser().parseFromString(html, "text/html");
+    document.querySelectorAll("[data-refresh][id]").forEach((old) => {
+      const next = fresh.getElementById(old.id);
+      if (!next) return;
+      old.replaceWith(next);
+      htmx.process(next);
+      localTimes(next);
+    });
+  });
+
+  // Auswahlliste filtern (z. B. „Gerät austauschen“): alle Suchbegriffe müssen in Text oder Gruppe
+  // (Hersteller) vorkommen. Der erste Treffer wird ausgewählt, wenn die bisherige Auswahl herausfällt.
+  function filterSelect(input) {
+    const select = document.getElementById(input.dataset.filterSelect);
+    if (!select) return;
+    const terms = input.value.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    let first = null;
+    let hits = 0;
+    select.querySelectorAll("option").forEach((option) => {
+      if (!option.value) return;
+      const group = option.parentElement instanceof HTMLOptGroupElement ? option.parentElement.label : "";
+      const text = `${option.textContent} ${group}`.toLocaleLowerCase();
+      const match = terms.every((term) => text.includes(term));
+      option.hidden = !match;
+      if (match) {
+        hits += 1;
+        first = first || option;
+      }
+    });
+    select.querySelectorAll("optgroup").forEach((group) => {
+      group.hidden = !group.querySelector("option:not([hidden])");
+    });
+    const current = select.selectedOptions[0];
+    if (terms.length && first && (!current || !current.value || current.hidden)) select.value = first.value;
+    const count = document.querySelector(`[data-filter-count="${input.dataset.filterSelect}"]`);
+    if (count) count.textContent = terms.length ? (hits ? `${hits} Treffer` : "Kein Gerät gefunden") : "";
+  }
+  document.addEventListener("input", (event) => {
+    if (event.target instanceof HTMLInputElement && event.target.dataset.filterSelect) filterSelect(event.target);
+  });
+  document.addEventListener("keydown", (event) => {
+    // Enter im Suchfeld schickt das Formular nicht ab, sondern bestätigt nur den Treffer
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement && event.target.dataset.filterSelect) {
+      event.preventDefault();
+      document.getElementById(event.target.dataset.filterSelect)?.focus();
+    }
+  });
+
   // Passwort: Auge blendet ein/aus (Abruf per htmx nur beim Einblenden), Kopieren holt es per POST
   document.addEventListener(
     "click",

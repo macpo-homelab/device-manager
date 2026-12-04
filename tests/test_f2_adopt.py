@@ -103,7 +103,8 @@ async def test_duplicate_device_id_is_rejected(ctx, network):
 @pytest.mark.parametrize(
     ("host", "message"),
     [
-        ("evil.example", "keine IPv4-Adresse"),
+        ("evil.example", "nicht aufgelöst"),
+        ("bad_name!", "weder eine IPv4-Adresse noch ein gültiger DNS-Name"),
         ("8.8.8.8", "keine private LAN-Adresse"),
         ("127.0.0.1", "keine private LAN-Adresse"),
     ],
@@ -112,6 +113,22 @@ async def test_only_private_ipv4_targets(ctx, network, host, message):
     with pytest.raises(ServiceError, match=message):
         await adopt(ctx, host)
     assert network.requests == []  # nicht einmal /shelly wird abgefragt
+
+
+async def test_adopt_by_dns_name(ctx, network):
+    sim = shelly(network, ip="192.168.10.50")
+    network.ptr["192.168.10.50"] = "plug-kueche.lan"
+    messages: list[str] = []
+    device = await adopt(ctx, "Plug-Kueche.lan.", messages.append)
+    assert device.ip == "192.168.10.50" and device.mac == sim.mac_colon
+    assert "DNS-Name Plug-Kueche.lan. → 192.168.10.50" in messages
+
+
+async def test_dns_name_pointing_outside_device_network_is_rejected(ctx, network):
+    network.ptr["8.8.8.8"] = "evil.example"
+    with pytest.raises(ServiceError, match="keine private LAN-Adresse"):
+        await adopt(ctx, "evil.example")
+    assert network.requests == []
 
 
 async def test_device_networks_restrict_targets(ctx, network):

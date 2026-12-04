@@ -1,5 +1,44 @@
 # Änderungen
 
+## 0.7.7
+
+- Seite „Austauschen“: Werden mehrere Zuordnungen kurz nacheinander geändert, springt keine Auswahl mehr
+  zurück. Während die Vorschau aktualisiert wird, erscheint ein Hinweis.
+- Die Vorschau ist deutlich schneller: Automationen und Skripte werden über die WebSocket-Verbindung durchsucht;
+  nur betroffene werden einzeln geladen.
+
+## 0.7.6
+
+- Seite „Austauschen“: Der Button „Vorschau“ steht auf Höhe der Auswahl, die Beschreibungen in Auswahl und
+  Vorschau nutzen die ganze Breite.
+
+## 0.7.5
+
+- Seite „Austauschen“: Alle Auswahlen sind gleich breit, die Spalte „Art“ zeigt nur Typ und Einheit.
+- Wichtige Entitäten sind hervorgehoben. Auch ihnen kann bewusst „entfällt“ zugeordnet werden; die Vorschau
+  warnt dann, dass ihre Statistik endet und Automationen damit nicht mehr funktionieren.
+
+## 0.7.4
+
+- Geräte: „Gerät per IP übernehmen“ heißt jetzt „Gerät übernehmen“ und akzeptiert neben der IP-Adresse auch
+  einen DNS-Namen.
+
+## 0.7.3
+
+- Seite „Austauschen“: Suchfeld über der Auswahl von altem und neuem Gerät filtert die Liste nach Name,
+  Hersteller und Modell.
+
+## 0.7.2
+
+- Seite „Austauschen“: Die Beschreibung unter der Überschrift nutzt die ganze Breite.
+
+## 0.7.1
+
+- Firmware-Update: Startet ein Gerät nach dem Update mit der alten Firmware neu, wird das Update automatisch ein
+  zweites Mal angestoßen.
+- Gerätedetails zeigen nach einem erfolgreichen Firmware-Update, einer Zertifikatsinstallation oder einer anderen
+  Aktion sofort die neuen Werte (z. B. Firmware-Version, Zertifikat), ohne die Seite neu zu laden.
+
 ## 0.7.0
 
 - **Neu: Gerät austauschen.** Unter „Austauschen“ (oder in den Gerätedetails) ein Gerät in Home Assistant durch ein

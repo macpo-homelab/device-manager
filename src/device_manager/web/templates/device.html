@@ -4,14 +4,14 @@
 {% block content %}
 {% set wifi = device.connection != "zigbee" %}
 <a class="back" href="./">Zurück zur Geräteliste</a>
-<div class="page-head">
+<div class="page-head" id="device-head" data-refresh>
   <h1>{{ device.name or device.hostname or device.z2m_name or device.key }}</h1>
   <span class="state"><span class="led {{ state.level }}" aria-hidden="true"></span>{{ state.label }}{% if state.notes and state.level != "error" %}<span class="muted">· {{ state.notes | join(", ") }}</span>{% endif %}</span>
   {% if wifi %}<button hx-post="devices/{{ device.key }}/refresh" hx-target="#msg" hx-disabled-elt="this">Status abfragen</button>{% endif %}
 </div>
 <div id="msg" class="msg" aria-live="polite"></div>
 
-<div class="device-layout">
+<div class="device-layout" id="device-layout" data-refresh data-device-key="{{ device.key }}">
   <aside class="panel" aria-labelledby="facts-title">
     <h2 id="facts-title">Steckbrief</h2>
     <dl class="facts">

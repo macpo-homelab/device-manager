@@ -11,6 +11,7 @@ Ablauf (verifiziert am HA-Core-Quellcode, siehe docs/01 F15):
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from typing import Any
@@ -24,7 +25,8 @@ from .reservation import move_reservation
 
 log = logging.getLogger(__name__)
 
-OPTIONAL_CATEGORIES = ("diagnostic", "config")  # dürfen ohne Partner entfallen
+OPTIONAL_CATEGORIES = ("diagnostic", "config")
+CONFIG_FETCHES = 8  # gleichzeitige REST-Abfragen von Automationen/Skripten  # dürfen ohne Partner entfallen
 
 
 @dataclass
@@ -32,10 +34,12 @@ class EntityMatch:
     old: HAEntity
     new: HAEntity | None
     candidates: list[HAEntity]
+    dropped: bool = False  # in der Vorschau bewusst „entfällt“ gewählt
 
     @property
     def required(self) -> bool:
-        """Hauptentitäten brauchen einen Partner; Diagnose-/Konfigurationsentitäten nicht."""
+        """Hauptentitäten (wichtig) brauchen einen Partner, sofern sie nicht bewusst entfallen;
+        Diagnose-/Konfigurationsentitäten nicht."""
         return self.old.entity_category not in OPTIONAL_CATEGORIES and self.old.disabled_by is None
 
 
@@ -61,7 +65,12 @@ class ReplacementPlan:
 
     @property
     def missing(self) -> list[EntityMatch]:
-        return [m for m in self.matches if m.required and m.new is None]
+        return [m for m in self.matches if m.required and m.new is None and not m.dropped]
+
+    @property
+    def dropped_required(self) -> list[EntityMatch]:
+        """Wichtige Entitäten, die bewusst entfallen (Statistik endet, Automationen damit laufen nicht mehr)."""
+        return [m for m in self.matches if m.required and m.new is None and m.dropped]
 
     @property
     def compatible(self) -> bool:
@@ -142,16 +151,18 @@ def match_entities(
     ordered = sorted(old_entities, key=lambda e: (e.entity_category in OPTIONAL_CATEGORIES, e.entity_id))
     for old in ordered:
         candidates = [n for n in new_entities if _signature(n) == _signature(old)]
+        dropped = False
         if old.id in overrides:
             chosen = by_id.get(overrides[old.id]) if overrides[old.id] else None
             if chosen is not None and chosen not in candidates:
                 chosen = None  # nur kompatible Partner zulassen
+            dropped = not overrides[old.id] and bool(candidates)  # „entfällt“ nur wählbar, wo es Partner gäbe
         else:
             free = [n for n in candidates if n.id not in used]
             chosen = max(free, key=lambda n: _score(old, n), default=None)
         if chosen is not None:
             used.add(chosen.id)
-        matches.append(EntityMatch(old, chosen, candidates))
+        matches.append(EntityMatch(old, chosen, candidates, dropped))
     return sorted(matches, key=lambda m: m.old.entity_id)
 
 
@@ -182,19 +193,47 @@ def _id_mapping(plan: ReplacementPlan) -> dict[str, str]:
     return mapping
 
 
+async def _affected_configs(
+    client: HomeAssistantClient, ha: HASession, entities: list[HAEntity], mapping: dict[str, str]
+) -> list[tuple[ConfigRef, dict[str, Any]]]:
+    """UI-verwaltete Automationen/Skripte mit Verweisen auf das alte Gerät: (Verweis, ersetzte Konfiguration).
+
+    Gesucht wird über WebSocket (aus dem Speicher, ~5 ms je Konfiguration). Nur Treffer werden per REST geholt:
+    REST liefert ausschließlich UI-verwaltete Konfigurationen (Datei automations.yaml/scripts.yaml), liest dafür
+    aber bei jedem Aufruf die ganze Datei (~80 ms) – bei vielen Automationen sonst mehrere Sekunden."""
+    wanted = [e for e in entities if e.platform == e.domain and e.domain in ("automation", "script")]
+    hits_ws = []
+    for e in wanted:
+        config = await ha.entity_config(e.domain, e.entity_id)
+        if config is not None and _replace_refs(config, mapping)[1]:
+            hits_ws.append(e)
+    found = []
+    for kind, key, entity_id, config in await _configs(client, hits_ws):
+        updated, hits = _replace_refs(config, mapping)
+        if hits:
+            found.append((ConfigRef(kind, key, entity_id, hits), updated))
+    return found
+
+
 async def _configs(ha: HomeAssistantClient, entities: list[HAEntity]) -> list[tuple[str, str, str, dict[str, Any]]]:
-    """UI-verwaltete Automationen und Skripte: (Art, Schlüssel, entity_id, Konfiguration)."""
-    result = []
-    for e in entities:
-        if e.platform == "automation" and e.domain == "automation":
-            config = await ha.automation_config(e.unique_id)
-            if config is not None:
-                result.append(("automation", e.unique_id, e.entity_id, config))
-        elif e.platform == "script" and e.domain == "script":
-            config = await ha.script_config(e.unique_id)
-            if config is not None:
-                result.append(("script", e.unique_id, e.entity_id, config))
-    return result
+    """UI-verwaltete Automationen und Skripte: (Art, Schlüssel, entity_id, Konfiguration).
+
+    Parallel abgefragt (höchstens `CONFIG_FETCHES` gleichzeitig) – nacheinander dauert das bei vielen
+    Automationen mehrere Sekunden."""
+    limit = asyncio.Semaphore(CONFIG_FETCHES)
+
+    async def fetch(e: HAEntity) -> tuple[str, str, str, dict[str, Any]] | None:
+        kind = e.domain
+        async with limit:
+            config = await (
+                ha.automation_config(e.unique_id) if kind == "automation" else ha.script_config(e.unique_id)
+            )
+        return (kind, e.unique_id, e.entity_id, config) if config is not None else None
+
+    wanted = [e for e in entities if e.platform == e.domain and e.domain in ("automation", "script")]
+    async with ha.http_session():
+        results = await asyncio.gather(*(fetch(e) for e in wanted))
+    return [r for r in results if r is not None]
 
 
 # Vorschau ----------------------------------------------------------------------------------------------------
@@ -248,10 +287,8 @@ async def plan_replacement(
 
         with step("Automationen und Skripte durchsuchen"):
             mapping = _id_mapping(plan) | {m.old.id: "" for m in plan.matches if m.new is None}
-            for kind, key, entity_id, config in await _configs(client, entities):
-                _, hits = _replace_refs(config, mapping)
-                if hits:
-                    plan.references.append(ConfigRef(kind, key, entity_id, hits))
+            async with client.session() as ha:
+                plan.references = [ref for ref, _ in await _affected_configs(client, ha, entities, mapping)]
         return plan
 
 
@@ -286,16 +323,13 @@ async def replace_device(
         async with client.session() as ha:
             entities = await ha.entities()
             with step("Automationen und Skripte umstellen"):
-                for kind, key, entity_id, config in await _configs(client, entities):
-                    updated, hits = _replace_refs(config, mapping)
-                    if not hits:
-                        continue
-                    if kind == "automation":
-                        await client.save_automation(key, updated)
+                for ref, updated in await _affected_configs(client, ha, entities, mapping):
+                    if ref.kind == "automation":
+                        await client.save_automation(ref.key, updated)
                     else:
-                        await client.save_script(key, updated)
-                    result.updated_configs.append(entity_id)
-                    progress(f"{entity_id}: {hits} Verweis(e) auf das neue Gerät umgestellt")
+                        await client.save_script(ref.key, updated)
+                    result.updated_configs.append(ref.entity_id)
+                    progress(f"{ref.entity_id}: {ref.hits} Verweis(e) auf das neue Gerät umgestellt")
 
             await _remove_old_device(client, ha, plan, result, progress)
             await _take_over_entities(ha, plan, result, progress)

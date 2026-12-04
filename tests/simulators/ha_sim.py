@@ -32,6 +32,7 @@ class HASim:
     entries: dict[str, dict[str, Any]] = field(default_factory=dict)
     automations: dict[str, dict[str, Any]] = field(default_factory=dict)
     scripts: dict[str, dict[str, Any]] = field(default_factory=dict)
+    yaml_automations: dict[str, dict[str, Any]] = field(default_factory=dict)  # aus YAML-Paketen (nicht per REST)
     statistics: dict[str, list[float]] = field(default_factory=dict)
     backups: list[str] = field(default_factory=list)
     commands: list[str] = field(default_factory=list)
@@ -116,6 +117,10 @@ class HASim:
 
     def add_automation(self, config_id: str, alias: str, config: dict[str, Any]) -> None:
         self.automations[config_id] = {"id": config_id, "alias": alias, **config}
+        self._add_entity({"entity_id": f"automation.{alias}", "unique_id": config_id}, None, None, "automation")
+
+    def add_yaml_automation(self, config_id: str, alias: str, config: dict[str, Any]) -> None:
+        self.yaml_automations[config_id] = {"id": config_id, "alias": alias, **config}
         self._add_entity({"entity_id": f"automation.{alias}", "unique_id": config_id}, None, None, "automation")
 
     def add_script(self, key: str, config: dict[str, Any]) -> None:
@@ -214,6 +219,17 @@ class HASim:
                     raise ValueError("Config entry does not support device removal")
                 self._drop_device(device["id"])
                 return None
+            case "automation/config" | "script/config":
+                # Aus dem Speicher (auch YAML-Pakete: yaml_automations); REST liefert nur die UI-Datei
+                domain = data["type"].split("/")[0]
+                entry = self.entities.get(data["entity_id"])
+                if entry is None or entry["platform"] != domain:
+                    raise ValueError("Entity not found")
+                key = entry["unique_id"]
+                store = {**self.automations, **self.yaml_automations} if domain == "automation" else self.scripts
+                if key not in store:
+                    raise ValueError("Entity not found")
+                return {"config": copy.deepcopy(store[key])}
             case "config/device_registry/update":
                 device = self.devices[data["device_id"]]
                 for key in ("area_id", "name_by_user"):

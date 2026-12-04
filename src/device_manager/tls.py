@@ -80,6 +80,17 @@ async def reverse_dns(ip: str, *, timeout: float = 2.0) -> str | None:
     return name.rstrip(".") or None
 
 
+async def forward_dns(name: str, *, timeout: float = 5.0) -> str | None:
+    """A-Abfrage (IPv4 zu einem DNS-Namen). None, wenn der Name nicht aufgelöst werden kann."""
+    try:
+        infos = await asyncio.wait_for(
+            asyncio.to_thread(socket.getaddrinfo, name, None, socket.AF_INET, socket.SOCK_STREAM), timeout
+        )
+    except (OSError, TimeoutError):
+        return None
+    return str(infos[0][4][0]) if infos else None
+
+
 async def verify_https(
     host: str, *, server_hostname: str, ca_pem: str, port: int = 443, timeout: float = 10.0
 ) -> CertInfo:

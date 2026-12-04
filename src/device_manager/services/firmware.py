@@ -6,6 +6,8 @@ Deshalb wird im Intervall `firmware_poll_interval` die Version, die Uptime und `
 - Uptime kleiner als zuvor bei unveränderter Version → das Gerät ist mit der alten Firmware neu gestartet → Fehler,
 - kein Neustart nach `firmware_reboot_wait` → der Anwender wird um einen Neustart gebeten (Button im Job).
   Der Manager startet nie selbst neu, damit das Gerät nicht mitten im Schreiben der Firmware unterbrochen wird.
+Kommt das Gerät nach dem Neustart mit der alten Firmware zurück, wird das Update einmal erneut angestoßen
+(`ATTEMPTS`); an echter Hardware hat der zweite Versuch in diesem Fall funktioniert.
 """
 
 from __future__ import annotations
@@ -26,6 +28,11 @@ log = logging.getLogger(__name__)
 STAGES = ("stable", "beta")
 PRERELEASE = re.compile(r"(beta|rc|alpha)", re.IGNORECASE)
 PROGRESS_EVERY = 60.0  # s – Zwischenstand im Job höchstens einmal pro Minute
+ATTEMPTS = 2  # Update-Versuche, wenn das Gerät nach dem Neustart weiterhin die alte Firmware meldet
+
+
+class FirmwareNotApplied(ServiceError):
+    """Das Gerät ist neu gestartet, meldet aber weiterhin die alte Firmware."""
 
 
 @dataclass(frozen=True)
@@ -64,18 +71,37 @@ async def update_firmware(
         if stage == "stable" and PRERELEASE.search(target):
             progress(f"Hinweis: Das Gerät bietet im Kanal 'stable' die Vorabversion {target} an – wird installiert")
 
-        uptime_before = await _uptime(client)
-        progress(f"Starte Update auf {target} ({stage})")
-        with step(f"Update auf {target} anstoßen"):
-            await client.update(stage)
-        progress("Update läuft – warte auf Neustart mit neuer Firmware …")
-        with step("Update und Neustart abwarten"):
-            new_info = await _await_new_firmware(ctx, client, info, target, uptime_before, progress)
+        attempt = 1
+        while True:
+            try:
+                new_info = await _run_update(ctx, client, info, stage, target, attempt, progress)
+                break
+            except FirmwareNotApplied as exc:
+                if attempt >= ATTEMPTS:
+                    raise FirmwareNotApplied(f"{exc} ({attempt} Versuche)") from exc
+                log.warning("Update %s: Versuch %d nicht übernommen – erneuter Versuch", host, attempt)
+                progress(f"Versuch {attempt} nicht übernommen (weiterhin {info.ver}) – starte das Update erneut")
+                attempt += 1
+                with step("Verfügbare Updates erneut prüfen"):
+                    target = (await client.check_for_update()).get(stage) or target
         if new_info.ver != target:
             progress(f"Hinweis: erwartet {target}, Gerät meldet {new_info.ver}")
         progress(f"Firmware aktualisiert: {info.ver} → {new_info.ver}")
         _store(ctx, host, new_info)
         return FirmwareResult(info.ver, new_info.ver, updated=True)
+
+
+async def _run_update(
+    ctx: Context, client: ShellyClient, info: DeviceInfo, stage: str, target: str, attempt: int, progress: Progress
+) -> DeviceInfo:
+    suffix = f", Versuch {attempt}" if attempt > 1 else ""
+    uptime_before = await _uptime(client)
+    progress(f"Starte Update auf {target} ({stage}{suffix})")
+    with step(f"Update auf {target} anstoßen{suffix}"):
+        await client.update(stage)
+    progress("Update läuft – warte auf Neustart mit neuer Firmware …")
+    with step(f"Update und Neustart abwarten{suffix}"):
+        return await _await_new_firmware(ctx, client, info, target, uptime_before, progress)
 
 
 async def _uptime(client: ShellyClient) -> float | None:
@@ -123,7 +149,7 @@ async def _await_new_firmware(
             restart_required = bool(status.get("restart_required"))
             if isinstance(uptime, int | float):
                 if last_uptime is not None and uptime < last_uptime:
-                    raise ServiceError(
+                    raise FirmwareNotApplied(
                         f"{host} ist neu gestartet (Uptime {uptime:.0f}s), meldet aber weiterhin Firmware {before.ver} "
                         f"– das Update auf {target} wurde nicht übernommen. Bitte erneut versuchen oder im "
                         "Shelly-Webinterface prüfen."

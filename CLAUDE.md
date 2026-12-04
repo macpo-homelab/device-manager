@@ -6,7 +6,12 @@ Device Manager (bis 0.3.x „Shelly Manager“): Geräteverwaltung im Heimnetz, 
 HTTPS-Zertifikate (OPNsense-CA → Shelly), Gen4-Zigbee-Geräte per Zigbee2MQTT kurz ins WLAN holen, um sie zu aktualisieren.
 Läuft lokal (Entwicklung) und als Home-Assistant-App (Ingress).
 
-## Stand (2026-11-25)
+## Stand (2026-12-04)
+- v0.7.7: Austauschen: Vorschau mit `hx-sync` (keine zurückspringende Auswahl), Suche per WS `automation/config`,
+  nur Treffer per REST (REST liest je Aufruf die ganze YAML-Datei).
+- v0.7.5: Austauschen: gleich breite Auswahlen, wichtige Entitäten hervorgehoben und bewusst „entfällt“ möglich.
+- v0.7.4: Übernahme auch per DNS-Name (`identity.resolve_host`, `ctx.host_resolver`; danach nur noch die IP).
+- v0.7.1: Zweiter Firmware-Update-Versuch, Gerätedetails laden nach erfolgreichem Job neu (`device-changed`).
 - v0.7.0: F15 Gerät in Home Assistant austauschen (`services/replace.py`, `ha/client.py`, Seite „Austauschen“).
 - v0.6.5: Suchtreffer mit Spalten der Geräteliste, Reservierungs-Symbol, DNS-Name (PTR) und HTTPS-Zertifikat.
 - v0.6.0: Gerätedetails mit „Standardwerte setzen“, Passwort-Icons (Auge/Kopieren), DHCP-Client-ID aus der Kea-Lease.
@@ -31,13 +36,14 @@ Läuft lokal (Entwicklung) und als Home-Assistant-App (Ingress).
 - Z2M direkt per MQTT. Firmware: stable, beta wählbar. Bietet ein Gerät im Kanal stable eine Vorabversion an, wird sie mit Hinweis installiert.
 - Firmware-Update: nie selbst neu starten. Alle 10 s Version/Uptime/`restart_required` abfragen; ohne Neustart nach 5 min den Anwender
   per Button im Job bitten (`jobs.request_user_action`). Shelly hat keine abfragbare Update-Statusinformation.
+  Kommt das Gerät nach dem Neustart mit alter Firmware zurück, wird das Update einmal wiederholt (`firmware.ATTEMPTS`).
 - Neue Geräte (Assistent, nach Firmware): Standardeinstellungen F11 (`services/defaults.py`), AP-Passwort = Geräte-Passwort.
   NTP-Server (`DM_SHELLY_NTP_SERVER`) per Button „an alle Geräte verteilen“; übrige Standardwerte nur beim Einrichten.
   Eco/AP aus/Bluetooth aus/LED aus einzeln abschaltbar (aus = am Gerät nicht ändern; AP-Passwort immer).
 - Einstellungen-Seite (F14): Werte in SQLite haben Vorrang vor .env/HA-Optionen, keine Secrets/Verbindungen.
   `ctx.base_settings` = .env/Optionen, `ctx.settings` = mit Overrides. Neue änderbare Felder in `config.EDITABLE_GROUPS`.
 - Geräteaustausch (F15, Entscheidungen in docs/01 5.2): Vorschau, dann automatisch. Kompatibel = jede Hauptentität hat
-  Partner (Domäne, Geräteklasse, Einheit), auch andere Hersteller; Shellys müssen im Inventar sein. Reihenfolge:
+  Partner (Domäne, Geräteklasse, Einheit) oder bewusst „entfällt“ (`EntityMatch.dropped`), auch andere Hersteller; Shellys müssen im Inventar sein. Reihenfolge:
   Backup → Verweise (device_id, Registry-IDs) in UI-Automationen/-Skripten ersetzen → altes Gerät entfernen →
   neue Entitäten in alte entity_ids umbenennen (Statistik läuft weiter, Recorder-Regel) → optional Reservierung umziehen.
 - Fremdes Passwort (F13): Job fragt nach dem aktuellen Passwort (`PasswordRequired` + `Retry` am Job) und stellt

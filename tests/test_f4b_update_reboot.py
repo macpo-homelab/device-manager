@@ -2,6 +2,7 @@
 nach `firmware_reboot_wait` den Anwender um den Neustart bitten. F3b – DHCP-Beschreibung und Unbound-Reload."""
 
 import asyncio
+import json
 
 import pytest
 
@@ -59,12 +60,34 @@ async def test_reboot_with_old_firmware_is_reported(ctx, network):
     sim = shelly(network, available={"stable": "1.5.1"}, update_needs_manual_reboot=True, update_install_ticks=100_000)
     jobs = JobManager(ctx.store)
     job = jobs.start("Firmware", MAC, lambda p: update_firmware(ctx, "192.168.10.50", None, p))
-    await _wait_for_action(job)
-    await job.run_action()
+    for _ in range(2):  # beide Versuche: Anwender startet zu früh neu
+        await _wait_for_action(job)
+        await job.run_action()
     await jobs.wait(job.id)
     assert job.status == "error"
     assert "meldet aber weiterhin Firmware 1.4.4" in (job.error or "") and "nicht übernommen" in (job.error or "")
-    assert sim.ver == "1.4.4"
+    assert "(2 Versuche)" in (job.error or "")
+    assert sim.ver == "1.4.4" and sim.calls.count("Shelly.Update") == 2
+
+
+async def test_update_is_retried_once_when_old_firmware_returns(ctx, network):
+    # Erster Versuch: Gerät startet neu, verwirft das Update aber; der zweite Versuch klappt
+    sim = shelly(network, available={"stable": "1.5.1"}, update_failures=1)
+    jobs = JobManager(ctx.store)
+    job = jobs.start("Firmware", MAC, lambda p: update_firmware(ctx, "192.168.10.50", None, p))
+    await jobs.wait(job.id)
+    assert job.status == "ok", job.error
+    assert sim.ver == "1.5.1" and sim.reboots == 2 and sim.calls.count("Shelly.Update") == 2
+    assert any("Versuch 1 nicht übernommen" in m for m in job.messages)
+    assert any("Versuch 2" in m for m in job.messages)
+    assert ctx.store.get_device(MAC).firmware == "1.5.1"
+
+
+async def test_update_gives_up_after_two_attempts(ctx, network):
+    sim = shelly(network, available={"stable": "1.5.1"}, update_failures=5)
+    with pytest.raises(ServiceError, match=r"nicht übernommen.*\(2 Versuche\)"):
+        await update_firmware(ctx, "192.168.10.50")
+    assert sim.ver == "1.4.4" and sim.calls.count("Shelly.Update") == 2
 
 
 async def test_normal_update_needs_no_action(ctx, network):
@@ -97,6 +120,28 @@ async def test_web_shows_reboot_button_and_runs_it(ctx, network):
         assert sim.reboots == 1
         await jobs.wait(job.id)
     assert job.status == "ok", job.error
+
+
+async def test_device_page_reloads_after_successful_job(ctx, network):
+    from fastapi.testclient import TestClient
+
+    from device_manager.web.app import create_app
+
+    shelly(network, available={"stable": "1.5.1"})
+    await adopt(ctx, "192.168.10.50")
+    app = create_app(ctx.settings, ctx)
+    with TestClient(app, headers={"HX-Request": "true"}) as client:
+        page = client.get(f"/devices/{MAC}").text
+        assert f'data-device-key="{MAC}"' in page and 'id="device-head" data-refresh' in page
+        jobs: JobManager = app.state.jobs
+        job = jobs.start("Firmware", MAC, lambda p: update_firmware(ctx, "192.168.10.50", None, p))
+        await jobs.wait(job.id)
+        r = client.get(f"/jobs/{job.id}")
+        assert json.loads(r.headers["HX-Trigger"]) == {"device-changed": {"key": MAC}}
+        assert "<dd>1.5.1</dd>" in client.get(f"/devices/{MAC}").text
+        failed = jobs.start("Firmware", MAC, lambda p: update_firmware(ctx, "192.168.10.50", "nightly", p))
+        await jobs.wait(failed.id)
+        assert "HX-Trigger" not in client.get(f"/jobs/{failed.id}").headers
 
 
 @pytest.mark.parametrize(

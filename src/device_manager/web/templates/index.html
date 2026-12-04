@@ -17,8 +17,8 @@
     {% if mqtt %}<button hx-post="zigbee/sync" hx-target="#msg" hx-disabled-elt="this">Zigbee2MQTT abgleichen</button>{% endif %}
   </div>
   <form class="group" hx-post="adopt" hx-target="#msg" hx-disabled-elt="find button">
-    <label class="field">Gerät per IP übernehmen
-      <input name="host" placeholder="192.168.1.50…" required inputmode="decimal" autocomplete="off" spellcheck="false">
+    <label class="field">Gerät übernehmen
+      <input name="host" placeholder="IP oder DNS-Name…" required autocomplete="off" autocapitalize="off" spellcheck="false">
     </label>
     <button type="submit">Übernehmen</button>
   </form>

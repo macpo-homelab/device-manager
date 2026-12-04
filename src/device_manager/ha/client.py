@@ -147,6 +147,16 @@ class HASession:
             )
         return result
 
+    async def entity_config(self, domain: str, entity_id: str) -> dict[str, Any] | None:
+        """Konfiguration einer Automation/eines Skripts aus dem Speicher von HA (`automation/config`,
+        `script/config`) – schnell, aber auch für YAML-Pakete; zum Ändern die REST-Variante verwenden."""
+        try:
+            result = await self.command(f"{domain}/config", entity_id=entity_id)
+        except HomeAssistantError:
+            return None
+        config = result.get("config") if isinstance(result, dict) else None
+        return config if isinstance(config, dict) else None
+
     async def entities(self) -> list[HAEntity]:
         states = {s["entity_id"]: s.get("attributes") or {} for s in await self.command("get_states")}
         result = []
@@ -197,6 +207,21 @@ class HomeAssistantClient:
         self._connect = ws_connect
         self._factory = http_factory
         self._timeout = timeout
+        self._http: httpx.AsyncClient | None = None  # gemeinsamer HTTP-Client innerhalb von http_session()
+
+    @asynccontextmanager
+    async def http_session(self) -> AsyncIterator[None]:
+        """Ein HTTP-Client für viele REST-Aufrufe: Jeder neue Client lädt die TLS-Konfiguration (~80 ms) –
+        bei 70 Automationen sonst mehrere Sekunden."""
+        if self._http is not None:
+            yield
+            return
+        async with self._factory(timeout=self._timeout) as http:
+            self._http = http
+            try:
+                yield
+            finally:
+                self._http = None
 
     @classmethod
     def from_url(cls, base_url: str, token: str, **kwargs: Any) -> HomeAssistantClient:
@@ -248,8 +273,13 @@ class HomeAssistantClient:
         log.debug("Home Assistant REST: %s %s", method, path)
         headers = {"Authorization": f"Bearer {self._token}"}
         try:
-            async with self._factory(timeout=timeout or self._timeout) as http:
-                response = await http.request(method, url, json=body, headers=headers)
+            if self._http is not None:
+                response = await self._http.request(
+                    method, url, json=body, headers=headers, timeout=timeout or self._timeout
+                )
+            else:
+                async with self._factory(timeout=timeout or self._timeout) as http:
+                    response = await http.request(method, url, json=body, headers=headers)
         except httpx.HTTPError as exc:
             raise HomeAssistantError(
                 f"Home Assistant nicht erreichbar bei {method} {path}: {exc} ({type(exc).__name__})"

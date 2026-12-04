@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+import re
 
 from ..context import Context
 from ..jobs import Progress
@@ -26,13 +27,33 @@ def check_target_ip(ctx: Context, host: str) -> ipaddress.IPv4Address:
     try:
         ip = ipaddress.IPv4Address(host)
     except ValueError as exc:
-        raise ServiceError(f"'{host}' ist keine IPv4-Adresse – Geräte werden nur per IP übernommen") from exc
+        raise ServiceError(f"'{host}' ist keine IPv4-Adresse") from exc
     networks = [ipaddress.IPv4Network(n, strict=False) for n in ctx.settings.device_networks]
     if networks:
         if not any(ip in net for net in networks):
             raise ServiceError(f"{ip} liegt nicht in den Gerätenetzen {', '.join(map(str, networks))}")
     elif not ip.is_private or ip.is_loopback or ip.is_unspecified:
         raise ServiceError(f"{ip} ist keine private LAN-Adresse")
+    return ip
+
+
+HOSTNAME = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$")
+
+
+async def resolve_host(ctx: Context, host: str) -> str:
+    """IPv4-Adresse oder DNS-Name -> IPv4-Adresse. Der Name wird einmal aufgelöst; alle weiteren Prüfungen und
+    Anfragen laufen über die IP (kein erneutes Auflösen, kein DNS-Rebinding zwischen Prüfung und Zugangsdaten)."""
+    host = host.strip().rstrip(".")
+    try:
+        ipaddress.IPv4Address(host)
+        return host
+    except ValueError:
+        pass
+    if not HOSTNAME.match(host.lower()):
+        raise ServiceError(f"'{host}' ist weder eine IPv4-Adresse noch ein gültiger DNS-Name")
+    ip = await ctx.host_resolver(host)
+    if not ip:
+        raise ServiceError(f"DNS-Name '{host}' konnte nicht aufgelöst werden (keine IPv4-Adresse)")
     return ip
 
 
