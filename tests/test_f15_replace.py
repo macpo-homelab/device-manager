@@ -363,10 +363,56 @@ def test_replace_page_preview_and_run(client, ctx, ha):
     assert ha.entities["switch.kueche"]["device_id"] == new
 
 
+def test_mapping_change_checked_in_browser(client, ctx, ha):
+    """Eine geänderte Zuordnung lädt die Vorschau nicht neu (keine verzögerte Aktualisierung): forms.js prüft sie im
+    Browser; Hinweise und Start-Button tragen die Markierungen dafür."""
+    old, new = setup_plugs(ctx, ha)
+    html = client.post("/replace/preview", data={"old": old, "new": new}).text
+    form = html[html.index('<form id="replace-mapping"') :].split(">", 1)[0]
+    assert "data-mapping" in form and "hx-post" not in form and "hx-trigger" not in form
+    assert "data-required" in html and "data-run-button" in html and "data-run-blocked" in html
+    assert re.search(r"data-mapping-dropped[^>]*hidden", html)  # nichts entfällt
+    assert re.search(r"data-mapping-duplicate[^>]*hidden", html)
+
+
+def setup_two_switches(ctx, ha: HASim) -> tuple[str, str]:
+    """Zwei Geräte mit je zwei Schaltern: beide Schalter des neuen Geräts passen zu beiden des alten."""
+
+    def switches(prefix: str, uid: str) -> list[dict]:
+        return [{"entity_id": f"switch.{prefix}_{n}", "unique_id": f"{uid}-switch:{n}"} for n in (0, 1)]
+
+    inventory(ctx, "aa:aa:aa:00:00:01", "Flur")
+    inventory(ctx, "aa:aa:aa:00:00:02", "Flur-neu", ip="192.168.10.51")
+    old = ha.add_device("Flur", "Shelly", "2PM", switches("flur", "aaaaaa000001"), mac="aa:aa:aa:00:00:01")
+    new = ha.add_device("Flur-neu", "Shelly", "2PM", switches("flur_neu", "aaaaaa000002"), mac="aa:aa:aa:00:00:02")
+    return old, new
+
+
+def test_duplicate_mapping_can_be_resolved_in_browser(client, ctx, ha):
+    """Doppelte Zuordnung vom Server: Meldung und Start-Button sind die Elemente, die forms.js umschaltet (kein fester
+    Fehlertext, der nach dem Auflösen stehen bliebe)."""
+    old, new = setup_two_switches(ctx, ha)
+    html = client.post("/replace/preview", data={"old": old, "new": new}).text
+    (first, body), (second, _) = re.findall(r'<select name="(map:[^"]+)"[^>]*>(.*?)</select>', html, re.S)
+    value = re.search(r'<option value="([^"]+)"', body).group(1)
+    html = client.post("/replace/preview", data={"old": old, "new": new, first: value, second: value}).text
+    assert html.count("mehreren alten zugeordnet") == 1
+    assert not re.search(r"data-mapping-duplicate[^>]*hidden", html)
+    assert "data-run-button hidden disabled" in html
+
+
+async def test_duplicate_mapping_rejected_on_run(ctx, ha):
+    old, new = setup_two_switches(ctx, ha)
+    plan = await replace.plan_replacement(ctx, old, new)
+    a, b = plan.matches
+    overrides = {a.old.id: a.new.id, b.old.id: a.new.id}
+    assert (await replace.plan_replacement(ctx, old, new, overrides)).duplicate
+    with pytest.raises(ServiceError, match="mehreren alten zugeordnet"):
+        await replace.replace_device(ctx, old, new, overrides, backup=False)
+
+
 def test_mapping_change_keeps_earlier_drop(client, ctx, ha):
-    """Zwei Änderungen nacheinander (alle Felder wie aus dem Browser): „entfällt“ bleibt erhalten; eine neue Änderung
-    bricht die laufende Vorschau ab (hx-sync), damit eine verspätete Antwort die Auswahl nicht zurücksetzt."""
-    import re
+    """Vorschau mit allen Feldern wie aus dem Browser: „entfällt“ bleibt erhalten und wird als Hinweis gezählt."""
 
     def selected(html: str) -> dict[str, str]:
         found = re.findall(r'<select name="(map:[^"]+)"[^>]*>(.*?)</select>', html, re.S)
@@ -376,12 +422,12 @@ def test_mapping_change_keeps_earlier_drop(client, ctx, ha):
 
     old, new = setup_plugs(ctx, ha)
     html = client.post("/replace/preview", data={"old": old, "new": new}).text
-    assert 'hx-sync="this:replace"' in html
     first, second = list(selected(html))[:2]
-    form = {"old": old, "new": new, **selected(html), first: ""}
-    form = {"old": old, "new": new, **selected(client.post("/replace/preview", data=form).text), second: ""}
-    result = selected(client.post("/replace/preview", data=form).text)
+    form = {"old": old, "new": new, **selected(html), first: "", second: ""}
+    html = client.post("/replace/preview", data=form).text
+    result = selected(html)
     assert result[first] == "" and result[second] == ""
+    assert re.search(r"data-mapping-dropped[^>]*>\s*<span data-count>\d+</span>", html)
 
 
 def test_replace_page_without_home_assistant(client, ctx):

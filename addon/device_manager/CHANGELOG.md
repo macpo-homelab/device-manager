@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.7.9
+
+- Seite „Austauschen“: Eine geänderte Zuordnung wird sofort übernommen, die Vorschau lädt nicht mehr verzögert
+  neu. Hinweise (entfallende wichtige Entitäten, doppelt gewählte Entität) erscheinen direkt beim Auswählen.
+
 ## 0.7.8
 
 - Keine Änderung an der App; nur das Veröffentlichungsskript gibt seine Meldungen unter Windows korrekt aus.

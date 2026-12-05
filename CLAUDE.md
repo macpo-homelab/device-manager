@@ -6,8 +6,9 @@ Device Manager (bis 0.3.x „Shelly Manager“): Geräteverwaltung im Heimnetz, 
 HTTPS-Zertifikate (OPNsense-CA → Shelly), Gen4-Zigbee-Geräte per Zigbee2MQTT kurz ins WLAN holen, um sie zu aktualisieren.
 Läuft lokal (Entwicklung) und als Home-Assistant-App (Ingress).
 
-## Stand (2026-12-04)
-- v0.7.7: Austauschen: Vorschau mit `hx-sync` (keine zurückspringende Auswahl), Suche per WS `automation/config`,
+## Stand (2026-12-05)
+- v0.7.9: Austauschen: Zuordnung wird im Browser geprüft (`checkMapping` in `forms.js`), kein Neuladen der Vorschau.
+- v0.7.7: Austauschen: Suche per WS `automation/config`,
   nur Treffer per REST (REST liest je Aufruf die ganze YAML-Datei).
 - v0.7.5: Austauschen: gleich breite Auswahlen, wichtige Entitäten hervorgehoben und bewusst „entfällt“ möglich.
 - v0.7.4: Übernahme auch per DNS-Name (`identity.resolve_host`, `ctx.host_resolver`; danach nur noch die IP).

@@ -73,8 +73,19 @@ class ReplacementPlan:
         return [m for m in self.matches if m.required and m.new is None and m.dropped]
 
     @property
-    def compatible(self) -> bool:
+    def duplicate(self) -> bool:
+        """Eine neue Entität ist mehreren alten zugeordnet (nur über geänderte Zuordnung möglich)."""
+        chosen = [m.new.id for m in self.matches if m.new is not None]
+        return len(chosen) != len(set(chosen))
+
+    @property
+    def startable(self) -> bool:
+        """Ohne feste Hindernisse – die Zuordnung kann im Browser noch geändert werden."""
         return not self.problems and not self.missing
+
+    @property
+    def compatible(self) -> bool:
+        return self.startable and not self.duplicate
 
     @property
     def can_move_reservation(self) -> bool:
@@ -281,9 +292,6 @@ async def plan_replacement(
                 plan.new_inventory = inv
         if not old_entities:
             plan.problems.append(f"Das alte Gerät „{old.label}“ hat keine Entitäten")
-        chosen = [m.new.id for m in plan.matches if m.new is not None]
-        if len(chosen) != len(set(chosen)):
-            plan.problems.append("Eine neue Entität ist mehreren alten zugeordnet")
 
         with step("Automationen und Skripte durchsuchen"):
             mapping = _id_mapping(plan) | {m.old.id: "" for m in plan.matches if m.new is None}
@@ -308,6 +316,8 @@ async def replace_device(
     plan = await plan_replacement(ctx, old_id, new_id, overrides)
     if not plan.compatible:
         reasons = plan.problems + [f"{m.old.entity_id} hat keinen Partner" for m in plan.missing]
+        if plan.duplicate:
+            reasons.append("Eine neue Entität ist mehreren alten zugeordnet")
         raise ServiceError("Austausch nicht möglich: " + "; ".join(reasons))
     result = ReplacementResult()
     client = ctx.ha()

@@ -191,6 +191,46 @@
     }
   });
 
+  // Gerät austauschen: Zuordnung sofort im Browser prüfen, ohne die Vorschau neu zu laden.
+  // Zählt bewusst entfallende wichtige Entitäten und sperrt den Start, wenn eine neue Entität doppelt gewählt ist.
+  // Der Server plant beim Start neu und prüft die Zuordnung dann noch einmal.
+  function checkMapping(form) {
+    const section = form.closest(".replace-preview");
+    if (!section) return;
+    const selects = Array.from(form.querySelectorAll("select"));
+    const dropped = selects.filter((s) => !s.value && s.closest("tr[data-required]")).length;
+    const counts = new Map();
+    selects.forEach((s) => s.value && counts.set(s.value, (counts.get(s.value) || 0) + 1));
+    let duplicate = false;
+    selects.forEach((s) => {
+      const twice = Boolean(s.value) && counts.get(s.value) > 1;
+      duplicate = duplicate || twice;
+      s.closest("tr").classList.toggle("missing", twice);
+      s.setAttribute("aria-invalid", String(twice));
+    });
+    const droppedNote = section.querySelector("[data-mapping-dropped]");
+    if (droppedNote) {
+      droppedNote.hidden = dropped === 0;
+      droppedNote.querySelector("[data-count]").textContent = String(dropped);
+    }
+    const duplicateNote = section.querySelector("[data-mapping-duplicate]");
+    if (duplicateNote) duplicateNote.hidden = !duplicate;
+    const button = section.querySelector("[data-run-button]");
+    if (button) {
+      button.hidden = duplicate;
+      button.disabled = duplicate;
+      section.querySelector("[data-run-hint]").hidden = duplicate;
+      section.querySelector("[data-run-blocked]").hidden = !duplicate;
+    }
+  }
+  document.addEventListener("change", (event) => {
+    const form = event.target instanceof HTMLSelectElement ? event.target.closest("form[data-mapping]") : null;
+    if (form) checkMapping(form);
+  });
+  document.addEventListener("htmx:load", (event) => {
+    event.detail.elt.querySelectorAll("form[data-mapping]").forEach(checkMapping);
+  });
+
   // Passwort: Auge blendet ein/aus (Abruf per htmx nur beim Einblenden), Kopieren holt es per POST
   document.addEventListener(
     "click",
