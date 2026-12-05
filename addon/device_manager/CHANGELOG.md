@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.8.0
+
+- Seite „Austauschen“: Ein Klick auf „wichtig“ schaltet die Einstufung je Entität um. Eine nicht wichtige Entität
+  ohne passenden Partner verhindert den Austausch nicht mehr und entfällt wie eine Diagnose-Entität. Die Einstufung
+  gilt nur für diesen Austausch.
+- Bessere automatische Zuordnung: Die am besten passenden Entitäten werden zuerst einander zugeordnet (z. B. Energie
+  zu Energie). Bleibt für eine wichtige Entität kein Partner übrig, steht dort „– bitte wählen –“ statt „entfällt“.
+
 ## 0.7.9
 
 - Seite „Austauschen“: Eine geänderte Zuordnung wird sofort übernommen, die Vorschau lädt nicht mehr verzögert

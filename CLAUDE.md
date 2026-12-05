@@ -7,6 +7,8 @@ HTTPS-Zertifikate (OPNsense-CA → Shelly), Gen4-Zigbee-Geräte per Zigbee2MQTT 
 Läuft lokal (Entwicklung) und als Home-Assistant-App (Ingress).
 
 ## Stand (2026-12-05)
+- v0.8.0: Austauschen: „wichtig“ per Klick umschaltbar (`EntityMatch.optional`, Formular `judged`/`important`),
+  Zuordnung beste Paare zuerst, ohne freien Partner „– bitte wählen –“ (`replace.UNASSIGNED`).
 - v0.7.9: Austauschen: Zuordnung wird im Browser geprüft (`checkMapping` in `forms.js`), kein Neuladen der Vorschau.
 - v0.7.7: Austauschen: Suche per WS `automation/config`,
   nur Treffer per REST (REST liest je Aufruf die ganze YAML-Datei).
@@ -44,7 +46,8 @@ Läuft lokal (Entwicklung) und als Home-Assistant-App (Ingress).
 - Einstellungen-Seite (F14): Werte in SQLite haben Vorrang vor .env/HA-Optionen, keine Secrets/Verbindungen.
   `ctx.base_settings` = .env/Optionen, `ctx.settings` = mit Overrides. Neue änderbare Felder in `config.EDITABLE_GROUPS`.
 - Geräteaustausch (F15, Entscheidungen in docs/01 5.2): Vorschau, dann automatisch. Kompatibel = jede Hauptentität hat
-  Partner (Domäne, Geräteklasse, Einheit) oder bewusst „entfällt“ (`EntityMatch.dropped`), auch andere Hersteller; Shellys müssen im Inventar sein. Reihenfolge:
+  Partner (Domäne, Geräteklasse, Einheit) oder bewusst „entfällt“ (`EntityMatch.dropped`), auch andere Hersteller;
+  „wichtig“ ist je Entität abwählbar, nur für diesen Austausch (`EntityMatch.optional`, dann wie Diagnose-Entität); Shellys müssen im Inventar sein. Reihenfolge:
   Backup → Verweise (device_id, Registry-IDs) in UI-Automationen/-Skripten ersetzen → altes Gerät entfernen →
   neue Entitäten in alte entity_ids umbenennen (Statistik läuft weiter, Recorder-Regel) → optional Reservierung umziehen.
 - Fremdes Passwort (F13): Job fragt nach dem aktuellen Passwort (`PasswordRequired` + `Retry` am Job) und stellt

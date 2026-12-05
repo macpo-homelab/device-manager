@@ -48,6 +48,8 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; font: 15px/1.5 var(--font); background: var(--housing); color: var(--ink);
   touch-action: manipulation; }
@@ -268,5 +270,10 @@ table.mapping .badge { display: inline-block; margin-right: .35rem; padding: 0 .
 /* Beschreibungen der Seite über die ganze Breite */
 #replace-form p, .replace-preview p { max-width: none; }
 table.mapping tr.missing td { color: var(--error-ink); }
+/* „wichtig“ als abwählbares Abzeichen; abgewählt wie Diagnose-Entitäten */
+table.mapping .badge-check { position: relative; cursor: pointer; } /* verstecktes Kästchen bleibt am Abzeichen: kein Sprung beim Fokus */
+table.mapping .badge-check input:not(:checked) + .badge { color: var(--muted); border-style: dashed; text-decoration: line-through; }
+table.mapping .badge-check input:focus-visible + .badge { outline: 2px solid var(--signal); outline-offset: 2px; }
+table.mapping tr[data-required] .if-optional, table.mapping tr:not([data-required]) .if-required { display: none; }
 ul.refs { margin: .2rem 0 .5rem; padding-left: 1.2rem; }
 .replace-link { margin: 1rem 0 0; }

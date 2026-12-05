@@ -350,6 +350,10 @@ def create_app(settings: Settings, context: Context | None = None) -> FastAPI:
     def _overrides(form: Any) -> dict[str, str]:
         return {str(k).removeprefix("map:"): str(v) for k, v in form.multi_items() if str(k).startswith("map:")}
 
+    def _optional(form: Any) -> set[str]:
+        """Manuell als „nicht wichtig“ markierte Entitäten: eingestuft (judged), aber Kästchen „wichtig“ leer."""
+        return {str(v) for v in form.getlist("judged")} - {str(v) for v in form.getlist("important")}
+
     @app.post("/replace/preview", response_class=HTMLResponse)
     async def replace_preview(request: Request) -> HTMLResponse:
         ctx = ctx_of(request)
@@ -360,7 +364,7 @@ def create_app(settings: Settings, context: Context | None = None) -> FastAPI:
         # Zuordnungsfelder kommen nur aus der Tabelle der Vorschau (Änderung einer Zeile); „Vorschau“ ordnet neu zu
         overrides = _overrides(form) or None
         try:
-            plan = await replace.plan_replacement(ctx, old, new, overrides)
+            plan = await replace.plan_replacement(ctx, old, new, overrides, _optional(form))
         except USER_ERRORS as exc:
             return render(request, "_message.html", error=log_user_error(request, exc))
         return render(request, "_replace_preview.html", plan=plan, supervisor=bool(ctx.supervisor_token))
@@ -370,13 +374,15 @@ def create_app(settings: Settings, context: Context | None = None) -> FastAPI:
         ctx = ctx_of(request)
         form = await request.form()
         old, new = str(form.get("old", "")), str(form.get("new", ""))
-        overrides = _overrides(form)
+        overrides, optional = _overrides(form), _optional(form)
         move_ip, backup = form.get("move_ip") == "true", form.get("backup") == "true"
         return start_job(
             request,
             "Gerät austauschen",
             None,
-            lambda p: replace.replace_device(ctx, old, new, overrides, move_ip=move_ip, backup=backup, progress=p),
+            lambda p: replace.replace_device(
+                ctx, old, new, overrides, optional, move_ip=move_ip, backup=backup, progress=p
+            ),
         )
 
     @app.get("/log", response_class=HTMLResponse)

@@ -191,40 +191,55 @@
     }
   });
 
-  // Gerät austauschen: Zuordnung sofort im Browser prüfen, ohne die Vorschau neu zu laden.
-  // Zählt bewusst entfallende wichtige Entitäten und sperrt den Start, wenn eine neue Entität doppelt gewählt ist.
-  // Der Server plant beim Start neu und prüft die Zuordnung dann noch einmal.
+  // Gerät austauschen: Zuordnung und Einstufung „wichtig“ sofort im Browser prüfen, ohne die Vorschau neu zu laden.
+  // Wichtige Entitäten ohne Partner sperren den Start (abwählbar, dann wie Diagnose-Entitäten), bewusst entfallende
+  // werden gezählt, eine doppelt gewählte neue Entität sperrt den Start. Der Server plant beim Start neu und prüft.
   function checkMapping(form) {
     const section = form.closest(".replace-preview");
     if (!section) return;
+    const rows = Array.from(form.querySelectorAll("tbody tr"));
     const selects = Array.from(form.querySelectorAll("select"));
-    const dropped = selects.filter((s) => !s.value && s.closest("tr[data-required]")).length;
     const counts = new Map();
     selects.forEach((s) => s.value && counts.set(s.value, (counts.get(s.value) || 0) + 1));
+    let missing = 0;
+    let dropped = 0;
     let duplicate = false;
-    selects.forEach((s) => {
-      const twice = Boolean(s.value) && counts.get(s.value) > 1;
+    rows.forEach((row) => {
+      const box = row.querySelector("input[data-important]");
+      const required = Boolean(box && box.checked);
+      row.toggleAttribute("data-required", required);
+      row.classList.toggle("important", required);
+      const select = row.querySelector("select");
+      const twice = Boolean(select && select.value && select.value !== "?") && counts.get(select.value) > 1;
+      if (select) select.setAttribute("aria-invalid", String(twice));
+      const lacking = required && (!select || select.value === "?"); // kein (freier) Partner
+      if (lacking) missing += 1;
+      if (required && select && select.value === "") dropped += 1;
       duplicate = duplicate || twice;
-      s.closest("tr").classList.toggle("missing", twice);
-      s.setAttribute("aria-invalid", String(twice));
+      row.classList.toggle("missing", lacking || twice);
     });
-    const droppedNote = section.querySelector("[data-mapping-dropped]");
-    if (droppedNote) {
-      droppedNote.hidden = dropped === 0;
-      droppedNote.querySelector("[data-count]").textContent = String(dropped);
-    }
-    const duplicateNote = section.querySelector("[data-mapping-duplicate]");
-    if (duplicateNote) duplicateNote.hidden = !duplicate;
+    const note = (name, count) => {
+      const el = section.querySelector(`[data-mapping-${name}]`);
+      if (!el) return;
+      el.hidden = !count;
+      const number = el.querySelector("[data-count]");
+      if (number) number.textContent = String(count);
+    };
+    note("missing", missing);
+    note("dropped", dropped);
+    note("duplicate", duplicate ? 1 : 0);
     const button = section.querySelector("[data-run-button]");
     if (button) {
-      button.hidden = duplicate;
-      button.disabled = duplicate;
-      section.querySelector("[data-run-hint]").hidden = duplicate;
-      section.querySelector("[data-run-blocked]").hidden = !duplicate;
+      const blocked = missing > 0 || duplicate;
+      button.hidden = blocked;
+      button.disabled = blocked;
+      section.querySelector("[data-run-hint]").hidden = blocked;
+      section.querySelector("[data-run-blocked]").hidden = !blocked;
     }
   }
   document.addEventListener("change", (event) => {
-    const form = event.target instanceof HTMLSelectElement ? event.target.closest("form[data-mapping]") : null;
+    const el = event.target;
+    const form = el instanceof HTMLSelectElement || el instanceof HTMLInputElement ? el.closest("form[data-mapping]") : null;
     if (form) checkMapping(form);
   });
   document.addEventListener("htmx:load", (event) => {

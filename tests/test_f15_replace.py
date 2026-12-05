@@ -132,6 +132,85 @@ async def test_incompatible_when_main_entity_has_no_partner(ctx, ha):
     assert old in ha.devices  # nichts verändert
 
 
+async def test_main_entity_marked_optional_allows_replacement(ctx, ha):
+    """Manuell „nicht wichtig“: Hauptentität ohne Partner sperrt nicht und entfällt ohne Warnung (wie Diagnose)."""
+    old, new = setup_plugs(ctx, ha, new_power=False)
+    matches = (await replace.plan_replacement(ctx, old, new)).matches
+    power = next(m.old for m in matches if m.old.entity_id == "sensor.kueche_power")
+    plan = await replace.plan_replacement(ctx, old, new, optional={power.id})
+    match = next(m for m in plan.matches if m.old.id == power.id)
+    assert match.main and not match.required and plan.compatible and not plan.dropped_required
+    await replace.replace_device(ctx, old, new, optional={power.id}, backup=False)
+    assert old not in ha.devices and ha.entities["switch.kueche"]["device_id"] == new
+    assert "sensor.kueche_power" not in ha.entities
+
+
+def setup_energy_plugs(ctx, ha: HASim) -> tuple[str, str]:
+    """Altes Gerät mit drei Energiezählern (Geräte-, Bezugs-, Einspeiseenergie), neues nur mit zweien."""
+
+    def energy(entity_id: str, unique_id: str, key: str | None) -> dict:
+        return {
+            "entity_id": entity_id,
+            "unique_id": unique_id,
+            "device_class": "energy",
+            "unit": "kWh",
+            "state_class": "total_increasing",
+            "translation_key": key,
+        }
+
+    inventory(ctx, "aa:aa:aa:00:00:01", "Display")
+    inventory(ctx, "aa:aa:aa:00:00:02", "Garten", ip="192.168.10.51")
+    old_entities = [
+        energy("sensor.display_device_energy", "aaaaaa000001-device-energy", None),
+        energy("sensor.display_energie", "aaaaaa000001-switch:0-energy", "energy"),
+        energy("sensor.display_energieeinspeisung", "aaaaaa000001-switch:0-ret_energy", "returned_energy"),
+    ]
+    new_entities = [
+        energy("sensor.garten_energie", "aaaaaa000002-switch:0-energy", "energy"),
+        energy("sensor.garten_energieeinspeisung", "aaaaaa000002-switch:0-ret_energy", "returned_energy"),
+    ]
+    old = ha.add_device("Display", "Shelly", "Plug M Gen3", old_entities, mac="aa:aa:aa:00:00:01")
+    new = ha.add_device("Garten", "Shelly", "Outdoor Plug S", new_entities, mac="aa:aa:aa:00:00:02")
+    return old, new
+
+
+async def test_best_pairs_matched_first(ctx, ha):
+    """Beste Paare zuerst: „device_energy“ (alphabetisch vorn) nimmt „energie“ nicht den Partner weg; ohne freien
+    Partner bleibt es unzugeordnet (sperrt) statt still zu entfallen."""
+    old, new = setup_energy_plugs(ctx, ha)
+    plan = await replace.plan_replacement(ctx, old, new)
+    mapping = {m.old.entity_id: m.new.entity_id if m.new else None for m in plan.matches}
+    assert mapping == {
+        "sensor.display_device_energy": None,
+        "sensor.display_energie": "sensor.garten_energie",
+        "sensor.display_energieeinspeisung": "sensor.garten_energieeinspeisung",
+    }
+    assert [m.old.entity_id for m in plan.missing] == ["sensor.display_device_energy"]
+
+
+async def test_unassigned_from_preview_stays_without_partner(ctx, ha):
+    """„– bitte wählen –“ (UNASSIGNED) aus der Vorschau wird nicht automatisch ergänzt, auch wenn ein Partner frei
+    wäre; „nicht wichtig“ macht den Austausch möglich."""
+    old, new = setup_energy_plugs(ctx, ha)
+    plan = await replace.plan_replacement(ctx, old, new)
+    ids = {m.old.entity_id: m for m in plan.matches}
+    device, energie, ret = (ids[f"sensor.display_{s}"] for s in ("device_energy", "energie", "energieeinspeisung"))
+    overrides = {device.old.id: replace.UNASSIGNED, energie.old.id: energie.new.id, ret.old.id: ""}  # frei: Einspeisung
+    plan = await replace.plan_replacement(ctx, old, new, overrides)
+    assert next(m for m in plan.matches if m.old.id == device.old.id).new is None and not plan.compatible
+    plan = await replace.plan_replacement(ctx, old, new, overrides, optional={device.old.id})
+    assert plan.compatible and [m.old.entity_id for m in plan.dropped_required] == ["sensor.display_energieeinspeisung"]
+
+
+def test_preview_offers_choice_for_unassigned(client, ctx, ha):
+    old, new = setup_energy_plugs(ctx, ha)
+    preview = client.post("/replace/preview", data={"old": old, "new": new}).text
+    row = next(r for r in preview.split("<tr") if "sensor.display_device_energy<" in r)
+    assert '<option value="?" selected hidden>– bitte wählen –</option>' in row and "missing" in row
+    assert re.search(r'<option value=""\s*>– entfällt –', row)
+    assert 'class="visually-hidden" name="important"' in row  # Abzeichen „wichtig“ ist der Schalter
+
+
 async def test_shelly_must_be_in_inventory(ctx, ha):
     old = ha.add_device("Alt", "Shelly", "Plug", plug_entities("alt", "bbbbbb000001"), mac="bb:bb:bb:00:00:01")
     new = ha.add_device("Neu", "Shelly", "Plug", plug_entities("neu", "bbbbbb000002"), mac="bb:bb:bb:00:00:02")
@@ -439,7 +518,32 @@ def test_replace_page_without_home_assistant(client, ctx):
 def test_preview_shows_incompatibility(client, ctx, ha):
     old, new = setup_plugs(ctx, ha, new_power=False)
     preview = client.post("/replace/preview", data={"old": old, "new": new}).text
-    assert "Nicht kompatibel" in preview and "Austausch starten" not in preview
+    # Kein fester Fehlertext: Meldung und gesperrter Button werden in forms.js umgeschaltet („wichtig“ abwählbar)
+    assert re.search(r"data-mapping-missing[^>]*>Nicht kompatibel", preview)
+    assert "data-run-button hidden disabled" in preview
+    for checkbox in re.findall(r'<input type="checkbox" name="important"[^>]*>', preview):
+        assert "checked" in checkbox  # alle Hauptentitäten zunächst wichtig
+    assert preview.count('name="judged"') == preview.count('name="important"') == 3  # switch, energy, power
+
+
+def test_preview_with_entity_marked_optional(client, ctx, ha):
+    """Kästchen „wichtig“ abgewählt (eingestuft, aber nicht wichtig): Vorschau kompatibel, Start läuft durch."""
+    old, new = setup_plugs(ctx, ha, new_power=False)
+    preview = client.post("/replace/preview", data={"old": old, "new": new}).text
+    judged = re.findall(r'name="judged" value="([^"]+)"', preview)
+    row = next(r for r in preview.split("<tr") if "sensor.kueche_power<" in r)
+    power = re.search(r'name="judged" value="([^"]+)"', row).group(1)
+    form = {"old": old, "new": new, "judged": judged, "important": [j for j in judged if j != power]}
+    preview = client.post("/replace/preview", data=form).text
+    assert re.search(r"data-mapping-missing[^>]*hidden", preview) and "data-run-button hx-post" in preview
+    html = client.post("/replace/run", data=form).text
+    job_id = int(re.search(r'id="job-(\d+)"', html).group(1))
+    for _ in range(500):
+        job = client.get(f"/api/jobs/{job_id}").json()
+        if job["status"] != "running":
+            break
+        time.sleep(0.01)
+    assert job["status"] == "ok", job["error"]
 
 
 def test_device_page_links_to_replace(client, ctx):

@@ -1,12 +1,11 @@
 <section class="panel replace-preview" aria-labelledby="preview-title">
   <h2 id="preview-title">{{ plan.old.label }} → {{ plan.new.label }}</h2>
   {% for p in plan.problems %}<p class="error">{{ p }}</p>{% endfor %}
-  {% if plan.missing %}
-  <p class="error">Nicht kompatibel: {{ plan.missing | length }} Entität(en) des alten Geräts haben beim neuen Gerät keinen
-    passenden Partner (gleiche Art, Geräteklasse und Einheit).</p>
-  {% endif %}
-  {# Änderungen an der Zuordnung prüft forms.js sofort im Browser (Hinweise, Button); der Server plant beim Start
-     neu und prüft die Zuordnung dann noch einmal. Die Verweisliste hängt nicht von der Zuordnung ab. #}
+  {# Zuordnung und Kästchen „wichtig“ prüft forms.js sofort im Browser (Hinweise, Hervorhebung, Button); der Server
+     plant beim Start neu und prüft dann noch einmal. Die Verweisliste hängt nicht davon ab. #}
+  <p class="error" data-mapping-missing aria-live="polite"{% if not plan.missing %} hidden{% endif %}>Nicht kompatibel:
+    <span data-count>{{ plan.missing | length }}</span> wichtige Entität(en) des alten Geräts haben beim neuen Gerät keinen
+    passenden Partner (gleiche Art, Geräteklasse und Einheit). Ist eine davon verzichtbar, auf „wichtig“ klicken.</p>
   <p class="warn-text" data-mapping-dropped aria-live="polite"{% if not plan.dropped_required %} hidden{% endif %}>
     <span data-count>{{ plan.dropped_required | length }}</span> wichtige Entität(en) entfallen: Ihre Statistik endet, und
     Automationen, die sie verwenden, funktionieren danach nicht mehr.</p>
@@ -19,19 +18,24 @@
     <tbody>
     {% for m in plan.matches %}
       <tr class="{{ 'important' if m.required else '' }}{{ ' missing' if m.required and m.new is none and not m.dropped else '' }}"{% if m.required %} data-required{% endif %}>
-        <td>{% if m.required %}<span class="badge" title="Hauptentität: braucht einen Partner oder bewusst „entfällt“">wichtig</span>{% endif %}
+        <td>{% if m.main %}<input type="hidden" name="judged" value="{{ m.old.id }}">
+          <label class="badge-check" title="Klicken: wichtig an/aus. Wichtige Entitäten brauchen einen Partner oder bewusst „entfällt“; nicht wichtige dürfen wie Diagnose-Entitäten entfallen (gilt nur für diesen Austausch).">
+            <input type="checkbox" class="visually-hidden" name="important" value="{{ m.old.id }}" data-important{% if m.required %} checked{% endif %}>
+            <span class="badge">wichtig</span></label>{% endif %}
           <span class="mono">{{ m.old.entity_id }}</span>
           {% if m.old.name or m.old.original_name %}<span class="sub">{{ m.old.name or m.old.original_name }}</span>{% endif %}</td>
         <td class="nowrap">{{ m.old.device_class or m.old.domain }}{% if m.old.unit %} · {{ m.old.unit }}{% endif %}</td>
         <td>
           {% if m.candidates %}
           <select name="map:{{ m.old.id }}" aria-label="Partner für {{ m.old.entity_id }}">
-            <option value=""{% if m.new is none %} selected{% endif %}>– entfällt –</option>
+            {% set unassigned = m.main and m.new is none and not m.dropped %}
+            {% if unassigned %}<option value="?" selected hidden>– bitte wählen –</option>{% endif %}
+            <option value=""{% if m.new is none and not unassigned %} selected{% endif %}>– entfällt –</option>
             {% for c in m.candidates %}
             <option value="{{ c.id }}"{% if m.new and c.id == m.new.id %} selected{% endif %}>{{ c.entity_id }}{% if c.original_name %} – {{ c.original_name }}{% endif %}</option>
             {% endfor %}
           </select>
-          {% else %}<span class="{{ 'error-text' if m.required else 'muted' }}">kein passender Partner{{ '' if m.required else ' – entfällt' }}</span>{% endif %}
+          {% else %}<span class="error-text if-required">kein passender Partner</span><span class="muted if-optional">kein passender Partner – entfällt</span>{% endif %}
         </td>
       </tr>
     {% endfor %}
@@ -62,13 +66,11 @@
 
   <div class="form-actions">
     {% if plan.startable %}
-    <span class="error-text" data-run-blocked{% if not plan.duplicate %} hidden{% endif %}>Austausch erst möglich, wenn jede neue Entität höchstens einmal gewählt ist.</span>
-    <button class="primary" data-run-button{% if plan.duplicate %} hidden disabled{% endif %} hx-post="replace/run" hx-include="#replace-form, #replace-mapping, #replace-options"
+    <span class="error-text" data-run-blocked{% if plan.compatible %} hidden{% endif %}>Austausch erst möglich, wenn alle wichtigen Entitäten einen Partner haben und jede neue Entität höchstens einmal gewählt ist.</span>
+    <button class="primary" data-run-button{% if not plan.compatible %} hidden disabled{% endif %} hx-post="replace/run" hx-include="#replace-form, #replace-mapping, #replace-options"
             hx-target="#msg" hx-disabled-elt="this"
             hx-confirm="{{ plan.old.label }} in Home Assistant durch {{ plan.new.label }} ersetzen? Das alte Gerät wird aus Home Assistant entfernt.">Austausch starten</button>
-    <span class="hint" data-run-hint{% if plan.duplicate %} hidden{% endif %}>Das alte Gerät wird aus Home Assistant {% if plan.old_inventory %}und dem Inventar {% endif %}entfernt.</span>
-    {% else %}
-    <span class="error-text">Austausch erst möglich, wenn alle wichtigen Entitäten einen Partner haben.</span>
+    <span class="hint" data-run-hint{% if not plan.compatible %} hidden{% endif %}>Das alte Gerät wird aus Home Assistant {% if plan.old_inventory %}und dem Inventar {% endif %}entfernt.</span>
     {% endif %}
   </div>
 </section>

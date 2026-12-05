@@ -25,8 +25,9 @@ from .reservation import move_reservation
 
 log = logging.getLogger(__name__)
 
-OPTIONAL_CATEGORIES = ("diagnostic", "config")
-CONFIG_FETCHES = 8  # gleichzeitige REST-Abfragen von Automationen/Skripten  # dürfen ohne Partner entfallen
+OPTIONAL_CATEGORIES = ("diagnostic", "config")  # dürfen ohne Partner entfallen
+UNASSIGNED = "?"  # Vorschau: wichtige Entität noch ohne Partner („– bitte wählen –“)
+CONFIG_FETCHES = 8  # gleichzeitige REST-Abfragen von Automationen/Skripten
 
 
 @dataclass
@@ -35,12 +36,18 @@ class EntityMatch:
     new: HAEntity | None
     candidates: list[HAEntity]
     dropped: bool = False  # in der Vorschau bewusst „entfällt“ gewählt
+    optional: bool = False  # in der Vorschau als „nicht wichtig“ markiert (nur für diesen Austausch)
+
+    @property
+    def main(self) -> bool:
+        """Hauptentität nach automatischer Einstufung: weder Diagnose/Konfiguration noch deaktiviert."""
+        return _is_main(self.old)
 
     @property
     def required(self) -> bool:
-        """Hauptentitäten (wichtig) brauchen einen Partner, sofern sie nicht bewusst entfallen;
-        Diagnose-/Konfigurationsentitäten nicht."""
-        return self.old.entity_category not in OPTIONAL_CATEGORIES and self.old.disabled_by is None
+        """Wichtige Entitäten brauchen einen Partner, sofern sie nicht bewusst entfallen. Hauptentitäten sind
+        wichtig, außer sie wurden manuell als „nicht wichtig“ markiert; dann wie Diagnose-Entitäten."""
+        return self.main and not self.optional
 
 
 @dataclass(frozen=True)
@@ -80,12 +87,12 @@ class ReplacementPlan:
 
     @property
     def startable(self) -> bool:
-        """Ohne feste Hindernisse – die Zuordnung kann im Browser noch geändert werden."""
-        return not self.problems and not self.missing
+        """Ohne feste Hindernisse – Zuordnung und Einstufung „wichtig“ lassen sich im Browser noch ändern."""
+        return not self.problems
 
     @property
     def compatible(self) -> bool:
-        return self.startable and not self.duplicate
+        return self.startable and not self.missing and not self.duplicate
 
     @property
     def can_move_reservation(self) -> bool:
@@ -122,6 +129,10 @@ def inventory_device(ctx: Context, device: HADevice) -> Device | None:
     return ctx.store.find_device(ieee=ieee) if ieee else None
 
 
+def _is_main(e: HAEntity) -> bool:
+    return e.entity_category not in OPTIONAL_CATEGORIES and e.disabled_by is None
+
+
 def _signature(e: HAEntity) -> tuple[str, str | None, str | None]:
     return (e.domain, e.device_class, e.unit)
 
@@ -148,32 +159,48 @@ def _score(old: HAEntity, new: HAEntity) -> int:
 
 
 def match_entities(
-    old_entities: list[HAEntity], new_entities: list[HAEntity], overrides: dict[str, str] | None = None
+    old_entities: list[HAEntity],
+    new_entities: list[HAEntity],
+    overrides: dict[str, str] | None = None,
+    optional: set[str] | None = None,
 ) -> list[EntityMatch]:
     """Ordnet jeder alten Entität eine neue mit gleicher Domäne, Geräteklasse und Einheit zu.
 
-    `overrides`: Registry-ID alt -> Registry-ID neu ('' = keine Zuordnung) aus der Vorschau.
+    Automatisch werden die am besten passenden Paare zuerst vergeben (Hauptentitäten vor Diagnose-Entitäten, dann
+    Übereinstimmung nach `_score`), damit z. B. `…_device_energy` nicht `…_energie` den Partner wegnimmt.
+    `overrides`: Registry-ID alt -> Registry-ID neu aus der Vorschau; '' = bewusst „entfällt“, `UNASSIGNED` = noch
+    nicht zugeordnet (bleibt ohne Partner, wichtige sperren). Übrige Entitäten werden automatisch ergänzt.
+    `optional`: Registry-IDs alter Entitäten, die manuell als „nicht wichtig“ markiert sind.
     """
     overrides = overrides or {}
+    optional = optional or set()
     by_id = {e.id: e for e in new_entities}
-    used: set[str] = set()
-    matches: list[EntityMatch] = []
-    # Hauptentitäten zuerst, damit Diagnose-Entitäten ihnen keine Partner wegnehmen
-    ordered = sorted(old_entities, key=lambda e: (e.entity_category in OPTIONAL_CATEGORIES, e.entity_id))
-    for old in ordered:
-        candidates = [n for n in new_entities if _signature(n) == _signature(old)]
-        dropped = False
+    candidates = {o.id: [n for n in new_entities if _signature(n) == _signature(o)] for o in old_entities}
+    chosen: dict[str, HAEntity | None] = {}
+    for old in old_entities:
         if old.id in overrides:
-            chosen = by_id.get(overrides[old.id]) if overrides[old.id] else None
-            if chosen is not None and chosen not in candidates:
-                chosen = None  # nur kompatible Partner zulassen
-            dropped = not overrides[old.id] and bool(candidates)  # „entfällt“ nur wählbar, wo es Partner gäbe
-        else:
-            free = [n for n in candidates if n.id not in used]
-            chosen = max(free, key=lambda n: _score(old, n), default=None)
-        if chosen is not None:
-            used.add(chosen.id)
-        matches.append(EntityMatch(old, chosen, candidates, dropped))
+            pick = by_id.get(overrides[old.id]) if overrides[old.id] else None
+            chosen[old.id] = pick if pick in candidates[old.id] else None  # nur kompatible Partner zulassen
+    used = {n.id for n in chosen.values() if n is not None}
+    pairs = sorted(
+        ((o, n) for o in old_entities if o.id not in chosen for n in candidates[o.id]),
+        key=lambda p: (not _is_main(p[0]), -_score(*p), p[0].entity_id, p[1].entity_id),
+    )
+    for old, new in pairs:
+        if old.id not in chosen and new.id not in used:
+            chosen[old.id] = new
+            used.add(new.id)
+    matches = [
+        EntityMatch(
+            old,
+            chosen.get(old.id),
+            candidates[old.id],
+            # „entfällt“ nur bewusst und nur wählbar, wo es Partner gäbe
+            dropped=overrides.get(old.id) == "" and bool(candidates[old.id]),
+            optional=old.id in optional,
+        )
+        for old in old_entities
+    ]
     return sorted(matches, key=lambda m: m.old.entity_id)
 
 
@@ -256,7 +283,11 @@ async def list_devices(ctx: Context) -> list[HADevice]:
 
 
 async def plan_replacement(
-    ctx: Context, old_id: str, new_id: str, overrides: dict[str, str] | None = None
+    ctx: Context,
+    old_id: str,
+    new_id: str,
+    overrides: dict[str, str] | None = None,
+    optional: set[str] | None = None,
 ) -> ReplacementPlan:
     """Vorschau (nur lesend): Zuordnung der Entitäten, Kompatibilität, betroffene Automationen/Skripte."""
     with step("Austausch planen"):
@@ -273,7 +304,7 @@ async def plan_replacement(
             raise ServiceError("Gerät in Home Assistant nicht gefunden – Liste neu laden")
         old_entities = [e for e in entities if e.device_id == old.id]
         new_entities = [e for e in entities if e.device_id == new.id]
-        plan = ReplacementPlan(old, new, match_entities(old_entities, new_entities, overrides))
+        plan = ReplacementPlan(old, new, match_entities(old_entities, new_entities, overrides, optional))
         plan.old_entry = entries.get(old.config_entry_id or "")
         if plan.old_entry:
             plan.old_entry_devices = sum(1 for d in devices.values() if d.config_entry_id == plan.old_entry.entry_id)
@@ -306,6 +337,7 @@ async def replace_device(
     old_id: str,
     new_id: str,
     overrides: dict[str, str] | None = None,
+    optional: set[str] | None = None,
     *,
     move_ip: bool = False,
     backup: bool = True,
@@ -313,7 +345,7 @@ async def replace_device(
 ) -> ReplacementResult:
     """Tauscht das Gerät aus. Plant neu (Stand kann sich seit der Vorschau geändert haben) und bricht ab, wenn
     die Geräte nicht kompatibel sind."""
-    plan = await plan_replacement(ctx, old_id, new_id, overrides)
+    plan = await plan_replacement(ctx, old_id, new_id, overrides, optional)
     if not plan.compatible:
         reasons = plan.problems + [f"{m.old.entity_id} hat keinen Partner" for m in plan.missing]
         if plan.duplicate:
