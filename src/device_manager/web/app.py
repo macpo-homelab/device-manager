@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, is_dataclass
@@ -20,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
-from ..config import EDITABLE_GROUPS, Settings
+from ..config import EDITABLE_GROUPS, Settings, supervisor_token
 from ..context import Context
 from ..ha.client import HomeAssistantError
 from ..jobs import Job, JobManager, Progress, Retry
@@ -105,7 +104,7 @@ def request_rejection(settings: Settings, request: Request) -> str | None:
 
 async def _supervisor_mqtt(settings: Settings) -> Settings:
     """In HA: MQTT-Zugangsdaten vom Supervisor holen, wenn keine eigenen konfiguriert sind."""
-    token = os.environ.get("SUPERVISOR_TOKEN")
+    token = supervisor_token()
     if settings.mqtt_host or not token:
         return settings
     try:
@@ -135,6 +134,10 @@ def create_app(settings: Settings, context: Context | None = None) -> FastAPI:
         if ctx is None:
             s = await _supervisor_mqtt(settings)
             ctx = Context(settings=s, store=Store(s.db_path))
+            if ctx.supervisor_token:
+                log.info("Home Assistant: Zugriff über den Supervisor")
+            elif not (s.ha_url and s.ha_token.get_secret_value()):
+                log.info("Home Assistant: nicht konfiguriert (kein Supervisor-Token, kein ha_url/ha_token)")
             if s.mqtt_host:
                 owned_bus = PahoBus(s.mqtt_host, s.mqtt_port, s.mqtt_username, s.mqtt_password.get_secret_value())
                 try:
@@ -294,7 +297,7 @@ def create_app(settings: Settings, context: Context | None = None) -> FastAPI:
             "settings.html",
             active="settings",
             groups=view.setting_groups(ctx.settings, ctx.base_settings, set(ctx.store.setting_overrides())),
-            ha=bool(os.environ.get("SUPERVISOR_TOKEN")),
+            ha=bool(ctx.supervisor_token),
         )
 
     @app.post("/settings", response_class=HTMLResponse)
@@ -338,7 +341,10 @@ def create_app(settings: Settings, context: Context | None = None) -> FastAPI:
         devices: list[Any] = []
         error = None
         if not ctx.ha_configured:
-            error = "Home Assistant ist nicht verbunden – lokal ha_url und ha_token in der .env setzen."
+            error = (
+                "Home Assistant ist nicht verbunden – in der App fehlt das Supervisor-Token "
+                "(App neu starten, Protokoll prüfen), lokal ha_url und ha_token in der .env setzen."
+            )
         else:
             try:
                 devices = await replace.list_devices(ctx)

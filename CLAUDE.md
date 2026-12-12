@@ -7,6 +7,8 @@ HTTPS-Zertifikate (OPNsense-CA → Shelly), Gen4-Zigbee-Geräte per Zigbee2MQTT 
 Läuft lokal (Entwicklung) und als Home-Assistant-App (Ingress).
 
 ## Stand (2026-12-12)
+- v0.8.3: Supervisor-Token auch aus `/run/s6/container_environment` (`config.supervisor_token`): Der per CMD
+  gestartete Prozess bekommt die Container-Umgebung von s6 nicht in `os.environ`.
 - v0.8.2: App-Logo `logo.png` (500×200), ebenfalls aus `scripts/make_icon.py`.
 - v0.8.1: App-Icon (`addon/device_manager/icon.png`, erzeugt mit `scripts/make_icon.py`), Beschreibung englisch,
   App-Repository heißt „MacPo-Homelab“ (`publish_addon.REPO_NAME`).

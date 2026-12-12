@@ -103,6 +103,18 @@ def test_only_ingress_proxy_allowed(tmp_path):
         assert client.get("/").status_code == 200
 
 
+def test_supervisor_token_from_s6_environment(tmp_path, monkeypatch):
+    """F15 in der App: Ohne with-contenv fehlt SUPERVISOR_TOKEN in os.environ, s6 legt es als Datei ab."""
+    from device_manager.config import supervisor_token
+
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    assert supervisor_token(tmp_path) is None
+    (tmp_path / "SUPERVISOR_TOKEN").write_text("s6tok\n", encoding="utf-8")
+    assert supervisor_token(tmp_path) == "s6tok"
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "envtok")
+    assert supervisor_token(tmp_path) == "envtok"
+
+
 async def test_mqtt_credentials_from_supervisor(monkeypatch):
     monkeypatch.setenv("SUPERVISOR_TOKEN", "tok")
 

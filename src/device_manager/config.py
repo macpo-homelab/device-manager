@@ -15,6 +15,20 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from . import envcrypt
 
 HA_OPTIONS_FILE = Path("/data/options.json")
+# s6-overlay (HA-Basisimage) legt die Container-Umgebung hier ab. Der per CMD gestartete Prozess bekommt sie
+# nicht in os.environ, nur über with-contenv – daher wird SUPERVISOR_TOKEN auch hier gelesen.
+S6_ENV_DIR = Path("/run/s6/container_environment")
+
+
+def supervisor_token(env_dir: Path = S6_ENV_DIR) -> str | None:
+    """Token für den Supervisor (HA-App): aus der Umgebung, sonst aus der s6-Container-Umgebung."""
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        try:
+            token = (env_dir / "SUPERVISOR_TOKEN").read_text(encoding="utf-8").strip()
+        except OSError:
+            return None
+    return token or None
 
 
 class Settings(BaseSettings):

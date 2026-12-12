@@ -1,5 +1,5 @@
 name: Device Manager
-version: "0.8.2"
+version: "0.8.3"
 slug: device_manager
 description: Initial setup of new devices, including firmware and more
 arch:

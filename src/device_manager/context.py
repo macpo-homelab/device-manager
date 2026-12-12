@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 
-from .config import EDITABLE_FIELDS, Settings, merge_settings
+from .config import EDITABLE_FIELDS, Settings, merge_settings, supervisor_token
 from .ha.client import HomeAssistantClient, WsConnect, default_ws_connect
 from .opnsense.client import OPNsenseClient
 from .shelly.client import ShellyClient, derive_password
@@ -42,7 +41,7 @@ class Context:
     # Home Assistant: Tests setzen WebSocket- und HTTP-Transport des Simulators ein
     ha_ws_connect: WsConnect = default_ws_connect
     ha_transport: httpx.AsyncBaseTransport | None = None
-    supervisor_token: str | None = field(default_factory=lambda: os.environ.get("SUPERVISOR_TOKEN"))
+    supervisor_token: str | None = field(default_factory=supervisor_token)
     sleep: Sleeper = field(default=asyncio.sleep)
     # Einstellungen aus .env/HA-Optionen ohne die Werte der Seite „Einstellungen“
     base_settings: Settings = field(init=False)

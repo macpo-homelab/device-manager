@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.3
+
+- „Austauschen“ in der App: Die Verbindung zu Home Assistant wird jetzt gefunden, die Meldung „Home Assistant ist
+  nicht verbunden“ entfällt. Auch die MQTT-Zugangsdaten vom Supervisor werden dadurch zuverlässig übernommen.
+
 ## 0.8.2
 
 - Die App zeigt im App-Store ein Logo.
