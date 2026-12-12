@@ -7,7 +7,8 @@ daraus selbst (Dockerfile + build.yaml) und zeigt neue Versionen samt CHANGELOG 
 Aufbau des Ziel-Repos:
     repository.yaml
     README.md
-    device_manager/            config.yaml, icon.png, build.yaml, Dockerfile, DOCS.md, CHANGELOG.md, translations/, app/
+    device_manager/            config.yaml, icon.png, logo.png, build.yaml, Dockerfile, DOCS.md,
+                               CHANGELOG.md, translations/, app/
 
 Aufruf (Ziel = lokaler Klon des App-Repos):
     python scripts/publish_addon.py ../ha-apps --url https://github.com/macpo-homelab/ha-apps

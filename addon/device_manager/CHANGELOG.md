@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.8.2
+
+- Die App zeigt im App-Store ein Logo.
+
 ## 0.8.1
 
 - Die App hat ein eigenes Icon und eine kürzere Beschreibung im App-Store.
