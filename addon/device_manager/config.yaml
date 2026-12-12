@@ -1,7 +1,7 @@
 name: Device Manager
-version: "0.8.0"
+version: "0.8.1"
 slug: device_manager
-description: Geräte im Heimnetz verwalten – Shelly-Geräte übernehmen, IP in OPNsense reservieren, Firmware und HTTPS-Zertifikate verwalten, Gen4-Zigbee-Geräte aktualisieren
+description: Initial setup of new devices, including firmware and more
 arch:
   - amd64
   - aarch64

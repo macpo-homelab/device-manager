@@ -7,7 +7,7 @@ daraus selbst (Dockerfile + build.yaml) und zeigt neue Versionen samt CHANGELOG 
 Aufbau des Ziel-Repos:
     repository.yaml
     README.md
-    device_manager/            config.yaml, build.yaml, Dockerfile, DOCS.md, CHANGELOG.md, translations/, app/
+    device_manager/            config.yaml, icon.png, build.yaml, Dockerfile, DOCS.md, CHANGELOG.md, translations/, app/
 
 Aufruf (Ziel = lokaler Klon des App-Repos):
     python scripts/publish_addon.py ../ha-apps --url https://github.com/macpo-homelab/ha-apps
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ADDON = ROOT / "addon" / "device_manager"
 SLUG = "device_manager"
 DEFAULT_URL = "https://github.com/macpo-homelab/ha-apps"
-REPO_NAME = "macpo-homelab Home-Assistant-Apps"
+REPO_NAME = "MacPo-Homelab"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_addon import build  # noqa: E402

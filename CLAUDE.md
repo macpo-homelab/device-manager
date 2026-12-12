@@ -6,7 +6,9 @@ Device Manager (bis 0.3.x „Shelly Manager“): Geräteverwaltung im Heimnetz, 
 HTTPS-Zertifikate (OPNsense-CA → Shelly), Gen4-Zigbee-Geräte per Zigbee2MQTT kurz ins WLAN holen, um sie zu aktualisieren.
 Läuft lokal (Entwicklung) und als Home-Assistant-App (Ingress).
 
-## Stand (2026-12-05)
+## Stand (2026-12-12)
+- v0.8.1: App-Icon (`addon/device_manager/icon.png`, erzeugt mit `scripts/make_icon.py`), Beschreibung englisch,
+  App-Repository heißt „MacPo-Homelab“ (`publish_addon.REPO_NAME`).
 - v0.8.0: Austauschen: „wichtig“ per Klick umschaltbar (`EntityMatch.optional`, Formular `judged`/`important`),
   Zuordnung beste Paare zuerst, ohne freien Partner „– bitte wählen –“ (`replace.UNASSIGNED`).
 - v0.7.9: Austauschen: Zuordnung wird im Browser geprüft (`checkMapping` in `forms.js`), kein Neuladen der Vorschau.

@@ -206,7 +206,8 @@ def test_publish_creates_app_repository(tmp_path):
     meta = yaml.safe_load((repo / "repository.yaml").read_text(encoding="utf-8"))
     assert meta == {"name": module.REPO_NAME, "url": "https://git.example/mp/apps", "maintainer": "macpo"}
     app = repo / "device_manager"
-    for name in ("config.yaml", "build.yaml", "Dockerfile", "DOCS.md", "CHANGELOG.md", "translations/de.yaml"):
+    files = ("config.yaml", "build.yaml", "Dockerfile", "DOCS.md", "CHANGELOG.md", "icon.png", "translations/de.yaml")
+    for name in files:
         assert (app / name).exists(), name
     assert (app / "app" / "pyproject.toml").exists()
     assert (app / "app" / "src" / "device_manager" / "web" / "static" / "htmx.min.js").exists()

@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.8.1
+
+- Die App hat ein eigenes Icon und eine kürzere Beschreibung im App-Store.
+- Das App-Repository heißt in Home Assistant jetzt „MacPo-Homelab“.
+
 ## 0.8.0
 
 - Seite „Austauschen“: Ein Klick auf „wichtig“ schaltet die Einstufung je Entität um. Eine nicht wichtige Entität
